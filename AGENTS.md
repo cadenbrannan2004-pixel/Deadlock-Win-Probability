@@ -11,6 +11,9 @@ Required for every AI agent working in this repo. Follow these steps in order.
    - Review agent (Gemini 4 Neon): review the branch before the PR. Report findings; do not
      rewrite the work.
    - Orchestrator: plan, track, and offer three options on major decisions. Write no code.
+     Launch each implementation and review agent as a standalone top-level thread starting at
+     `medium` reasoning (`effort: "medium"` / `thought_level: "medium"`), so the owner can see
+     it in the sidebar and adjust its reasoning level or skills.
 3. **Set up** with Python 3.11 or newer:
    `python3 -m venv .venv && .venv/bin/pip install -e '.[dev]'`
 4. **Keep the Bible current in every PR:**
