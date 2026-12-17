@@ -361,6 +361,29 @@ of reviewed rows. Crediting the claimant at kill time would reveal a later outco
 Core destruction was observed only in the final second or at match end, so it stays
 in the replay and is excluded from the feature vector as an outcome proxy.
 
+### Training dataset (M2-2)
+
+Run `python -m soulledger.dataset` after Normal ingest. The builder selects matches
+with 12 distinct slots, six players per team, consistent start time, duration over
+60 seconds and a single known winner. Optional `--limit N` takes the newest N
+eligible matches, breaking ties by descending match ID. DuckDB sorts replay rows
+in batches of up to 4,096 matches. Allow temporary disk space for an uncompressed
+CSV while DuckDB writes Zstandard-compressed Parquet.
+
+Use one asset catalog per run and M2-1 priors keyed to each match's UTC start day.
+Snapshot at draft and every 60 seconds while `t < duration_s - 60`. This drops the
+entire last minute, including the final sample at match end. The minute grid
+captures events between samples. Sample ages and `at_sample` tell the model how
+fresh the carried-forward stats are. The replay query omits the winner and duration.
+
+Each row contains `match_id`, `t`, the M2-1 vector (currently 112 features),
+`team0_won` and `split`. Train only on the vector. Its `time_s` already encodes
+`t`. Only the label uses `winning_team`. Split by match start time, aiming for
+80% train, 10% validation (`valid`) and 10% test, newest last. Equal starts stay
+together. Fewer than three distinct starts yields training data only. The adjacent
+JSON records inclusive validation and test boundaries in Unix seconds (null for
+training-only runs), match counts by split and total snapshot rows.
+
 ## Dual-mode live companion
 
 | | 0:00 Instant Matchup Mode | Live Broadcast Mode |
@@ -387,6 +410,7 @@ the last known state.
 | `assets.py` | Implemented (M1-3) | Typed hero, item and build tag lookups over the REST client cache. |
 | `api.py` | Implemented (M1-1) | `DeadlockAPIClient`: one `httpx` client for the REST API. `get_json()` caches responses on disk in `CACHE_DIR` (key: base URL, path and the sorted query, including any query string written into the path, never the API key; per-call `ttl_s`, where `None` never expires and `<= 0` skips the cache; JSON `null` is cached too), retries transport errors, 429 and 5xx (honouring `Retry-After`, else exponential backoff, capped by `max_backoff_s`), paces calls with `min_interval_s`, and raises `DeadlockAPIError` / `RateLimitError`. `stream()` opens uncached streaming GETs such as the live SSE query, with no read timeout by default so idle SSE connections stay open. The API key is sent only in the `X-API-KEY` header. Game assets and analytics share this client. |
 | `analytics.py` | Implemented (M1-6) | Cached hero counters, synergy, experimental item WPA, community builds and build statistics. |
+| `dataset.py` | Implemented (M2-2) | Minute snapshots, chronological splits and labeled Parquet export. |
 | `features.py` | Implemented (M2-1) | Team0 snapshot features with pre-match priors, economy, sample ages, items and objectives. |
 | `train_win_model.py` | Stub (M2) | Trains and calibrates the win probability model; writes artifacts to `models/`. |
 | `explain.py` | Stub (M2) | SHAP explanations of a prediction and the "Who Counters You" threat ranker. |
