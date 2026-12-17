@@ -1,7 +1,7 @@
 [project]
-name = "dlwin"
+name = "soulledger"
 version = "0.1.0"
-description = "Deadlock win probability and build advisor"
+description = "SoulLedger — Deadlock live companion, win probability, and build advisor"
 readme = "README.md"
 requires-python = ">=3.11"
 dependencies = [

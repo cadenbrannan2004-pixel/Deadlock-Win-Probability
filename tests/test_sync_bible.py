@@ -65,10 +65,10 @@ def repo(tmp_path):
         "docs/MILESTONES.md": MILESTONES,
         "docs/DECISIONS.md": DECISIONS,
         "docs/CHANGELOG.md": CHANGELOG,
-        "src/dlwin/__init__.py": "",
-        "src/dlwin/doc_only.py": '"""Just a docstring."""\n\npass\n',
-        "src/dlwin/real.py": "# comment\n\nX = 1\n\n\ndef f():\n    return X\n",
-        "src/dlwin/service/app.py": "",
+        "src/soulledger/__init__.py": "",
+        "src/soulledger/doc_only.py": '"""Just a docstring."""\n\npass\n',
+        "src/soulledger/real.py": "# comment\n\nX = 1\n\n\ndef f():\n    return X\n",
+        "src/soulledger/service/app.py": "",
         "tests/test_a.py": "def test_one():\n    pass\n\n\nasync def test_two():\n"
         "    pass\n\n\ndef helper():\n    pass\n",
         "tests/sub/test_b.py": "class TestX:\n    def test_three(self):\n        pass\n",
@@ -91,10 +91,10 @@ def bible(root):
 
 def test_module_inventory_detects_stubs(repo):
     assert sb.module_rows(repo) == [
-        ("src/dlwin/__init__.py", 0, "stub"),
-        ("src/dlwin/doc_only.py", 2, "stub"),
-        ("src/dlwin/real.py", 4, "implemented"),
-        ("src/dlwin/service/app.py", 0, "stub"),
+        ("src/soulledger/__init__.py", 0, "stub"),
+        ("src/soulledger/doc_only.py", 2, "stub"),
+        ("src/soulledger/real.py", 4, "implemented"),
+        ("src/soulledger/service/app.py", 0, "stub"),
     ]
 
 
@@ -130,7 +130,7 @@ def test_sync_writes_block_and_keeps_surrounding_text(repo):
     text = bible(repo)
     assert text.startswith("# Bible\n\nIntro.\n\n<!-- AUTO-SYNC:START -->\n")
     assert text.endswith("<!-- AUTO-SYNC:END -->\n\nTail.\n")
-    assert "| `src/dlwin/real.py` | 4 | implemented |" in text
+    assert "| `src/soulledger/real.py` | 4 | implemented |" in text
     assert "4 modules: 1 implemented, 3 stub." in text
     assert "3 tests in 2 files." in text
     assert "| Milestone 1: Model | 1/2 | in progress |" in text
@@ -155,7 +155,7 @@ def test_check_passes_when_synced_and_fails_when_stale(repo, capsys):
     run(repo)
     assert run(repo, "--check") == 0
 
-    (repo / "src/dlwin/features.py").write_text("Y = 2\n")
+    (repo / "src/soulledger/features.py").write_text("Y = 2\n")
     assert run(repo, "--check") == 1
 
 
