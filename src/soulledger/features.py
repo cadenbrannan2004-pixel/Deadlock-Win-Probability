@@ -1,17 +1,17 @@
 """Team-0 features from a point-in-time state and pre-match reference data."""
 
-from collections import Counter, OrderedDict
+from collections import Counter
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
+from functools import lru_cache
 from itertools import combinations, product
 from pathlib import Path
 from statistics import fmean
-from threading import Lock
 from types import MappingProxyType
 
 from soulledger import analytics
 from soulledger.api import DeadlockAPIClient
-from soulledger.assets import Item
+from soulledger.assets import GameAssets, Item
 from soulledger.timeline import TEAMS, MatchState, PlayerState
 
 # Claim time is unknown. Enabling this leaks future information.
@@ -35,19 +35,21 @@ class Priors:
     counters: Rates
     synergy: Rates
     items: Mapping[int, Item]
+    hero_ids: tuple[int, ...]
 
 
-_rate_cache: OrderedDict[tuple[str, Path, int], tuple[Rates, Rates]] = OrderedDict()
-_cache_lock = Lock()
+@dataclass
+class _RateEntry:
+    values: tuple[Rates, Rates] | None = None
 
 
-def _rates(client: DeadlockAPIClient, midnight: int) -> tuple[Rates, Rates]:
-    key = (client.base_url, client.cache_dir.resolve(), midnight)
-    with _cache_lock:
-        if key in _rate_cache:
-            _rate_cache.move_to_end(key)
-            return _rate_cache[key]
+@lru_cache(maxsize=16)
+def _rates(base_url: str, cache_dir: Path, midnight: int) -> _RateEntry:
+    # Only the data source and day persist. The caller supplies a client on a miss.
+    return _RateEntry()
 
+
+def _fetch_rates(client: DeadlockAPIClient, midnight: int) -> tuple[Rates, Rates]:
     filters = analytics.Filters(
         min_unix_timestamp=midnight - 14 * analytics.DAY,
         max_unix_timestamp=midnight - 1,
@@ -63,21 +65,17 @@ def _rates(client: DeadlockAPIClient, midnight: int) -> tuple[Rates, Rates]:
         for r in analytics.hero_synergy_stats(client, filters=filters, ttl_s=None)
         if r.matches_played
     }
-    rates = MappingProxyType(counters), MappingProxyType(synergy)
-    with _cache_lock:
-        _rate_cache[key] = rates
-        if len(_rate_cache) > 16:
-            _rate_cache.popitem(last=False)
-    return rates
+    return MappingProxyType(counters), MappingProxyType(synergy)
 
 
-def build_priors(
-    client: DeadlockAPIClient, cutoff: int, items: Mapping[int, Item]
-) -> Priors:
-    """Use the 14 complete UTC days before cutoff's date. Supply the patch's item catalog."""
+def build_priors(client: DeadlockAPIClient, cutoff: int, assets: GameAssets) -> Priors:
+    """Use the 14 complete UTC days before cutoff's date and the patch's catalog."""
     midnight = cutoff // analytics.DAY * analytics.DAY
-    counters, synergy = _rates(client, midnight)
-    return Priors(midnight - 1, counters, synergy, items)
+    entry = _rates(client.base_url, client.cache_dir.resolve(), midnight)
+    if entry.values is None:
+        entry.values = _fetch_rates(client, midnight)
+    hero_ids = tuple(sorted(h.id for h in assets.heroes.by_id.values() if h.selectable))
+    return Priors(midnight - 1, *entry.values, assets.items.by_id, hero_ids)
 
 
 def _mean(rates: Rates, pairs: Iterable[tuple[int, int]]) -> float | None:
@@ -144,6 +142,13 @@ def snapshot(match_state: MatchState, t: int, priors: Priors) -> Vector:
         "time_s": t,
         "counter_rate": _mean(priors.counters, product(*heroes)),
     }
+    sides = {
+        hero: sign
+        for sign, roster in zip((1, -1), heroes, strict=True)
+        for hero in roster
+    }
+    for hero in priors.hero_ids:
+        out[f"hero_{hero}"] = sides.get(hero, 0)
     objectives = _objective_counts(match_state)
     totals: list[dict[str, int | None]] = []
     at_sample = True
@@ -153,7 +158,6 @@ def snapshot(match_state: MatchState, t: int, priors: Priors) -> Vector:
             priors.synergy, combinations(sorted(heroes[i]), 2)
         )
         for j, p in enumerate(side, 1):
-            out[f"{prefix}hero_{j}"] = p.hero_id
             age = None if p.stats is None else t - p.stats.sampled_at
             if age is not None and age < 0:
                 raise ValueError("Future stat sample")

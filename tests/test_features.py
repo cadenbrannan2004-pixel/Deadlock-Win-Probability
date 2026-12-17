@@ -9,7 +9,7 @@ import pytest
 
 from soulledger import features
 from soulledger.api import DeadlockAPIClient
-from soulledger.assets import Item, Slot
+from soulledger.assets import AssetTable, GameAssets, Hero, Item, Slot
 from soulledger.features import Priors, build_priors, snapshot
 from soulledger.timeline import Timeline
 
@@ -17,6 +17,7 @@ from soulledger.timeline import Timeline
 @pytest.fixture
 def priors():
     return Priors(
+        hero_ids=tuple(range(1, 45)),
         window_end=1797465599,
         counters={(21, 27): 0.5, (22, 29): 0.7, (27, 21): 0.1},
         synergy={(21, 22): 0.6, (21, 23): 0.8, (27, 32): 0.4},
@@ -31,8 +32,8 @@ def test_snapshot_phases(match_rows, priors):
     timeline = Timeline(match_rows, item_ids=priors.items)
     draft, mid, late = [snapshot(timeline.state_at(t), t, priors) for t in (0, 70, 150)]
     assert list(draft) == list(mid) == list(late)
-    assert len(draft) == 80
-    assert draft["team0_hero_1"] == 21 and draft["team1_hero_6"] == 32
+    assert len(draft) == 112
+    assert draft["hero_21"] == 1 and draft["hero_32"] == -1 and draft["hero_1"] == 0
     assert draft["counter_rate"] == pytest.approx(0.6)
     assert draft["team0_synergy_rate"] == pytest.approx(0.7)
     assert draft["team1_synergy_rate"] == 0.4
@@ -135,6 +136,11 @@ def test_reject_window_overlap_and_future_state(match_rows, priors):
 
 
 def test_prior_builder_uses_completed_days_and_cache(tmp_path, priors):
+    assets = GameAssets(
+        AssetTable([Hero(i, str(i), None, None, i != 5) for i in (20, 5, 1)]),
+        AssetTable(priors.items.values()),
+        AssetTable([]),
+    )
     requests = []
 
     def replay(request):
@@ -146,29 +152,30 @@ def test_prior_builder_uses_completed_days_and_cache(tmp_path, priors):
     with DeadlockAPIClient(
         cache_dir=tmp_path, transport=httpx.MockTransport(replay)
     ) as client:
-        prior = build_priors(client, 1797531405, priors.items)
-        assert build_priors(client, 1797465600, priors.items) == prior
+        prior = build_priors(client, 1797531405, assets)
+        assert build_priors(client, 1797465600, assets) == prior
         assert len(requests) == 2
+        assert prior.hero_ids == (1, 20)
         assert prior.window_end == 1797465599
         assert prior.counters[20, 66] == pytest.approx(43479 / 89681)
         assert prior.synergy[1, 2] == pytest.approx(100279 / 180492)
         for request in requests:
             assert request.url.params["min_unix_timestamp"] == "1796256000"
             assert request.url.params["max_unix_timestamp"] == "1797465599"
-        older = build_priors(client, 1797465599, priors.items)
+        older = build_priors(client, 1797465599, assets)
         assert older.window_end == prior.window_end - 86400
         assert len(requests) == 4
 
     with DeadlockAPIClient(
         cache_dir=tmp_path, transport=httpx.MockTransport(replay)
     ) as other:
-        cached = build_priors(other, 1797531405, priors.items)
+        cached = build_priors(other, 1797531405, assets)
         assert cached.counters is prior.counters
         assert cached.synergy is prior.synergy
     with DeadlockAPIClient(
         cache_dir=tmp_path / "other", transport=httpx.MockTransport(replay)
     ) as isolated:
-        build_priors(isolated, 1797531405, priors.items)
+        build_priors(isolated, 1797531405, assets)
     assert len(requests) == 6
 
 
@@ -191,3 +198,15 @@ def test_structure_types_and_future_objective_guard(match_rows, priors):
     future = replace(team, destroyed=(*events, Objective(71, "Titan")))
     with pytest.raises(ValueError, match="Future objective"):
         snapshot(replace(state, teams=(future, state.teams[1])), 70, priors)
+
+
+def test_hero_features_ignore_player_slots(match_rows, priors):
+    before = Timeline(match_rows, item_ids=priors.items).state_at(0)
+    match_rows[0]["player_slot"], match_rows[1]["player_slot"] = 2, 1
+    after = Timeline(match_rows, item_ids=priors.items).state_at(0)
+    vector = snapshot(before, 0, priors)
+    assert snapshot(after, 0, priors) == vector
+    assert [key for key in vector if key.startswith("hero_")] == [
+        f"hero_{i}" for i in priors.hero_ids
+    ]
+    assert not any(key.startswith(("team0_hero_", "team1_hero_")) for key in vector)

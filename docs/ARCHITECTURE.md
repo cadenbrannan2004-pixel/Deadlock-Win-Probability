@@ -320,19 +320,19 @@ samples (ADR-003).
 
 ### Snapshot features (M2-1)
 
-Build reference data once with `features.build_priors(client, state.start_time, assets.items.by_id)`.
+Build reference data once with `features.build_priors(client, state.start_time, assets)`.
 Use a catalog appropriate to the match patch. Pass the result to
 `features.snapshot(timeline.state_at(t), t, priors)`. The snapshot performs no I/O.
 The timeline accepts Unix seconds or timezone-aware datetimes for match start.
 Snapshots require matching game times and reject future stat samples and objectives.
 The result is an
-ordered dictionary of 80 numeric or nullable columns. Team indices are 0 and 1.
+ordered dictionary of 68 fixed columns plus one per selectable hero (112 with 44 heroes). Team indices are 0 and 1.
 Every difference subtracts Team1 from Team0.
 
 | Count | Features |
 |---|---|
 | 1 | `time_s` in game seconds |
-| 12 | Hero IDs by ascending player slot within each team, e.g. `team0_hero_1`. Treat IDs as categorical in M2-4. |
+| 44 | `hero_<id>` in ascending selectable hero ID order. +1 for Team0, −1 for Team1, 0 when absent. Pin the catalog across splits and serving. |
 | 3 | `counter_rate` and one `synergy_rate` per team |
 | 13 | Twelve `sample_age_s` values in roster order and `at_sample`, 1 only when all twelve samples are at `t` |
 | 3 | `team0_net_worth`, `team1_net_worth` and `net_worth_diff` |
