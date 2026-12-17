@@ -8,6 +8,7 @@ Managed by `.github/workflows/bible-post-merge.yml` via `scripts/sync_bible.py -
 Do not edit between the markers.
 
 <!-- PR-LOG:START -->
+- #6: [M1-3: Game assets loader (heroes, items, build tags)](https://github.com/cadenbrannan2004-pixel/Soul-Ledger/pull/6), merged 2026-12-17
 - #5: [Workflow cleanup: fixed 3-chat model and Base UI rule (ADR-005)](https://github.com/cadenbrannan2004-pixel/Soul-Ledger/pull/5), merged 2026-12-17
 - #4: [M1-2: Live API and SSE feasibility check, ADR-004, and standalone thread workflow](https://github.com/cadenbrannan2004-pixel/Soul-Ledger/pull/4), merged 2026-12-17
 - #3: [M1-1: Deadlock REST API client with caching and rate limiting](https://github.com/cadenbrannan2004-pixel/Soul-Ledger/pull/3), merged 2026-12-17
