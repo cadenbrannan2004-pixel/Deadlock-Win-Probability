@@ -8,7 +8,7 @@ decisions and live project status. AI agents: read [AGENTS.md](AGENTS.md) first.
 
 ## Setup
 
-Use Python 3.11 or newer and Node.js LTS (version in `.nvmrc`).
+Use Python 3.11 or newer. Node.js 22.12+ works locally. CI uses the version pinned in `.nvmrc`.
 
 ```bash
 python3 -m venv .venv
@@ -25,6 +25,18 @@ and click **View matchup**. Or select **Live match** and enter a positive match 
 Both routes use simulated stats and example Build IDs. No backend or API key is needed.
 The browser loads artwork from the asset CDN and uses a local fallback if unavailable.
 Stop the server with Ctrl+C.
+
+## Load recent match history
+
+Run `.venv/bin/python -m soulledger.ingest --days 1` from the repo root. Replace 1
+with a positive number of days. The window ends at the latest export watermark in the
+[public data lake](https://deadlock-api.com/data-dumps). DuckDB reads selected Parquet
+columns over HTTPS and may download its `httpfs` extension on first use. Even a single
+day can require gigabytes of traffic.
+
+Query `match_player` in `data/processed/matches.duckdb`. Rerun the same command after
+an interruption to resume. Completed file ranges are skipped and older history stays
+in the database. Filter by `start_time` when querying a specific period.
 
 ## Common commands
 

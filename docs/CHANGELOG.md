@@ -27,6 +27,9 @@ Do not edit between the markers.
 
 ### Milestone 1: Data Layer, Game Assets & Deadlock API Clients
 
+- M1-4: added `python -m soulledger.ingest --days N` to load recent match history into
+  DuckDB. It skips covered files, keeps the newest player row per match and preserves
+  timeline arrays for M1-5. Added offline Parquet tests and recorded UI review follow-ups.
 - M1-7 and M4-5: added a local Live Companion preview with an editable roster, simulated
   match finder, scoreboard, forecast, threats, purchases and copyable example build IDs.
   Added the asset snapshot, web checks and CI job. ADR-006 records the frontend stack.

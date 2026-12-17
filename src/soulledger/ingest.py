@@ -1,5 +1,8 @@
+import argparse
 import json
+from pathlib import Path
 
+import duckdb
 import httpx
 
 from soulledger import config
@@ -39,6 +42,126 @@ def describe(value, indent: int = 0, max_keys: int = 20) -> None:
         print(f"{pad}{value!r}"[:120])
 
 
+# Dotted names are literal Parquet columns containing parallel lists.
+COLUMNS = """
+match_id account_id start_time created_at duration_s game_mode match_mode
+game_mode_version winning_team match_outcome team player_slot hero_id assigned_lane
+average_badge_team0 average_badge_team1 abandon_match_time_s
+items.item_id items.game_time_s items.sold_time_s items.flags items.imbued_ability_id
+stats.time_stamp_s stats.net_worth stats.kills stats.deaths stats.assists
+stats.creep_kills stats.denies stats.level stats.player_damage stats.boss_damage
+objectives.destroyed_time_s objectives.team_objective objectives.team
+mid_boss.destroyed_time_s mid_boss.team_killed mid_boss.team_claimed
+""".split()
+PROJECTION = ", ".join(f'"{name}"' for name in COLUMNS)
+
+
+def candidates(table: dict, start: int, end: int):
+    """Intersect [start, end) with inclusive file bounds (Unix seconds)."""
+    for file in table["files"]:
+        lower = max(start, file.get("min_start_time", start))
+        # Residuals/deltas may export much older games. Only the creation
+        # ceiling bounds match starts, never the creation floor.
+        latest = file.get("max_start_time")
+        if latest is None and table.get("watermark") == "created_at":
+            latest = file.get("hi")
+        upper = min(end, latest + 1) if latest is not None else end
+        if lower < upper:
+            yield file["key"], lower, upper
+
+
+def load_file(db: duckdb.DuckDBPyConnection, source: str, start: int, end: int) -> bool:
+    if db.execute(
+        "SELECT 1 FROM loaded_files WHERE source = ? AND lo <= ? AND hi >= ?",
+        [source, start, end],
+    ).fetchone():
+        return False
+
+    db.begin()
+    try:
+        db.execute(
+            f"""
+            CREATE OR REPLACE TEMP TABLE incoming AS
+            SELECT {PROJECTION} FROM read_parquet(?)
+            WHERE start_time >= to_timestamp(?) AND start_time < to_timestamp(?)
+            QUALIFY row_number() OVER (
+                PARTITION BY match_id, account_id ORDER BY created_at DESC
+            ) = 1
+        """,
+            [source, start, end],
+        )
+        db.execute("CREATE TABLE IF NOT EXISTS match_player AS FROM incoming LIMIT 0")
+        db.execute("""
+            CREATE UNIQUE INDEX IF NOT EXISTS player_key
+            ON match_player(match_id, account_id)
+        """)
+        db.execute("""
+            INSERT OR REPLACE INTO match_player
+            SELECT i.* FROM incoming i
+            WHERE NOT EXISTS (
+                SELECT 1 FROM match_player p
+                WHERE p.match_id = i.match_id AND p.account_id = i.account_id
+                  AND p.created_at >= i.created_at
+            )
+        """)
+        db.execute("INSERT INTO loaded_files VALUES (?, ?, ?)", [source, start, end])
+        db.commit()
+    except Exception:
+        db.rollback()
+        raise
+    return True
+
+
+def ingest(manifest: dict, days: int, database: Path) -> int:
+    """Append the last N exported days, returning the number of files scanned."""
+    if days < 1:
+        raise ValueError("days must be positive")
+    table = manifest["tables"]["match_player"]
+    if table["status"] != "ready":
+        raise ValueError("match_player export is not ready")
+    end = table["watermark_hi"] + 1
+    start = end - days * 86400
+    files = list(candidates(table, start, end))
+    root = manifest["public_url"].rstrip("/")
+    if (
+        root.startswith(("https://", "http://"))
+        and files
+        and len(files) == len(table["files"])
+    ):
+        raise ValueError(
+            "Window would scan every remote file. Reduce --days or check manifest bounds."
+        )
+    database.parent.mkdir(parents=True, exist_ok=True)
+    scanned = 0
+    with duckdb.connect(str(database)) as db:
+        db.execute("SET threads = 4")
+        db.execute("SET TimeZone = 'UTC'")
+        db.execute(
+            "CREATE TABLE IF NOT EXISTS loaded_files(source VARCHAR, lo BIGINT, hi BIGINT)"
+        )
+        for i, (key, lo, hi) in enumerate(files, 1):
+            source = f"{root}/{key}"
+            if load_file(db, source, lo, hi):
+                scanned += 1
+                print(f"[{i}/{len(files)}] Loaded {key}", flush=True)
+    return scanned
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(
+        description="Describe the lake or ingest recent match players."
+    )
+    parser.add_argument("--days", type=int, help="days ending at the export watermark")
+    args = parser.parse_args()
+    if args.days is None:
+        describe(fetch_manifest())
+    elif args.days < 1:
+        parser.error("--days must be positive")
+    else:
+        database = config.PROCESSED_DIR / "matches.duckdb"
+        scanned = ingest(fetch_manifest(), args.days, database)
+        print(f"Loaded {scanned} files into {database}")
+
+
 if __name__ == "__main__":
-    manifest = fetch_manifest()
-    describe(manifest)
+    main()
