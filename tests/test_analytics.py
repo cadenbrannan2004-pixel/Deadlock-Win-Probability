@@ -165,3 +165,20 @@ def test_wpa_availability(tmp_path, status):
                 api.item_wpa_stats(client)
         else:
             assert api.item_wpa_stats(client) == ([] if status == 200 else None)
+
+
+def test_lane_filters_have_distinct_cache_entries(recorded):
+    client, requests, _ = recorded
+    for same_lane in (True, False, True, False):
+        api.hero_counter_stats(client, same_lane_filter=same_lane)
+    assert len(requests) == 2
+    assert [r.url.params["same_lane_filter"] for r in requests] == ["true", "false"]
+
+
+def test_wpa_omits_unspecified_heroes_and_rejects_empty_list(recorded):
+    client, requests, _ = recorded
+    api.item_wpa_stats(client, hero_ids=None)
+    assert "hero_ids" not in requests[0].url.params
+    with pytest.raises(ValueError, match="hero ID"):
+        api.item_wpa_stats(client, hero_ids=[])
+    assert len(requests) == 1

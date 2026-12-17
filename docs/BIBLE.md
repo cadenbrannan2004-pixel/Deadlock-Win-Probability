@@ -160,7 +160,7 @@ hand. CI fails if it is stale.
 
 | Test file | Tests |
 | --- | ---: |
-| `tests/test_analytics.py` | 6 |
+| `tests/test_analytics.py` | 8 |
 | `tests/test_api.py` | 29 |
 | `tests/test_assets.py` | 9 |
 | `tests/test_config.py` | 4 |
@@ -170,7 +170,7 @@ hand. CI fails if it is stale.
 | `tests/test_sync_bible.py` | 24 |
 | `tests/test_timeline.py` | 13 |
 
-109 tests in 9 files.
+111 tests in 9 files.
 
 ### Milestone progress (`docs/MILESTONES.md`)
 
