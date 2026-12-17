@@ -139,6 +139,9 @@ every game phase, and every prediction comes with its top factors and a threat r
     and library in an ADR) over all snapshots from draft to late game,
     then calibrated; saved to `models/`.
   - Done when: it beats the baseline, and calibration plots per game phase are in the PR.
+  - Notes: from M2-2, long matches contribute more rows (one per minute). Decide here
+    whether to weight rows by `1/rows_per_match`, and at least report metrics per match.
+    Do not rely on the row order of the training Parquet.
 - [ ] **M2-5** `ml`: SHAP explanations per prediction
   - Goal: `explain.top_factors(snapshot)` returns the features that move win probability most,
     in plain words.

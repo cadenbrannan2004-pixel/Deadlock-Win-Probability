@@ -371,10 +371,14 @@ loaded watermark (`max(loaded_files.hi) - 1`, since ingest stores exclusive boun
 This buffer assumes games finish within 90 minutes. Optional `--limit N` takes the newest N
 eligible matches, breaking ties by descending match ID. DuckDB sorts replay rows
 in batches of up to 4,096 matches. The builder writes compressed
-Parquet chunks of up to 8,192 snapshots and combines them with DuckDB.
+Parquet chunks of up to 8,192 snapshots, named with zero-padded row counts so they
+sort in order, and combines them with DuckDB. Replays fetch `start_time` as Unix
+seconds, because DuckDB 2 needs `pytz` to return `TIMESTAMPTZ` to Python.
 
 Use one asset catalog per run and M2-1 priors keyed to each match's UTC start day.
-Snapshots reject roster heroes outside the catalog. The JSON sidecar stores the
+`snapshot()` rejects roster heroes outside the catalog, which serving relies on. The
+builder instead skips such matches and counts them as `skipped_unknown_heroes` in the
+sidecar. The JSON sidecar stores the
 ordered `hero_ids` so serving can reproduce the same columns.
 Snapshot at draft and every 60 seconds while `t < duration_s - 60`. This drops the
 entire last minute, including the final sample at match end. The minute grid
@@ -387,7 +391,8 @@ Each row contains `match_id`, `t`, the M2-1 vector (currently 112 features),
 80% train, 10% validation (`valid`) and 10% test, newest last. Equal starts stay
 together. Fewer than three distinct starts yields training data only. The adjacent
 JSON records inclusive validation and test boundaries in Unix seconds (null for
-training-only runs), match counts by split and total snapshot rows.
+training-only runs), match counts by split and total snapshot rows. Long matches contribute more rows, and
+row order is not guaranteed (see M2-4).
 
 ## Dual-mode live companion
 

@@ -89,10 +89,16 @@ def test_duckdb_load_and_end_state(rows):
         db.execute(
             "CREATE TABLE match_player AS SELECT unnest(?,recursive:=true)", [rows]
         )
+        # Like M1-4, store TIMESTAMPTZ. Loading must not need pytz on DuckDB 2.
+        db.execute(
+            "CREATE OR REPLACE TABLE match_player AS SELECT * REPLACE "
+            "(to_timestamp(start_time) AS start_time) FROM match_player"
+        )
         db.execute(
             "INSERT INTO match_player SELECT * REPLACE (8 AS match_id) FROM match_player"
         )
         timeline = load_match(db, 7, item_ids=ITEMS)
+    assert timeline.start_time == rows[0]["start_time"]
     end = timeline.state_at(150)
     assert end.match_id == 7
     assert end.players[1].hero_id == 22

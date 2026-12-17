@@ -1,8 +1,8 @@
 name: PR Checker
 
 on:
+  # Any base branch, so stacked PRs are checked too.
   pull_request:
-    branches: [main]
     # edited/labeled/unlabeled re-run the Bible update gate when the PR body or labels change.
     types: [opened, synchronize, reopened, edited, labeled, unlabeled]
   push:

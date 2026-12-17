@@ -186,7 +186,13 @@ COLUMNS = ["match_id", "start_time", "player_slot", "team", "hero_id"]
 COLUMNS.extend(
     f"{group}.{field}" for group, fields in ARRAYS.items() for field in fields
 )
-PROJECTION = ", ".join(f'"{column}"' for column in COLUMNS)
+# Fetch start_time as Unix seconds: DuckDB 2 needs pytz to return TIMESTAMPTZ to Python.
+PROJECTION = ", ".join(
+    "epoch(start_time)::BIGINT AS start_time"
+    if column == "start_time"
+    else f'"{column}"'
+    for column in COLUMNS
+)
 
 
 def load_match(

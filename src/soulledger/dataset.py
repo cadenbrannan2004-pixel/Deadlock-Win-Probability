@@ -117,18 +117,23 @@ def build_dataset(
         chunks = Path(work) / "chunks"
         chunks.mkdir()
         rows = []
-        n = 0
+        n = unknown_heroes = 0
         # Keep the read cursor open while writing chunks on a second connection.
         with db.cursor() as writer:
             for replay in _replays(db, list(matches), assets):
                 start, duration, won = matches[replay.match_id]
+                priors = build_priors(client, start, assets)
+                # snapshot() raises on these for serving; one stale roster must not abort a build.
+                heroes = {p.hero_id for p in replay.state_at(0).players}
+                if not heroes <= set(priors.hero_ids):
+                    unknown_heroes += 1
+                    continue
                 split = "train"
                 if test is not None and start >= test:
                     split = "test"
                 elif valid is not None and start >= valid:
                     split = "valid"
                 counts[split] += 1
-                priors = build_priors(client, start, assets)
                 for t in range(0, duration - 60, 60):
                     vector = snapshot(replay.state_at(t), t, priors)
                     if n == 0:
@@ -136,9 +141,11 @@ def build_dataset(
                     rows.append((replay.match_id, t, *vector.values(), won, split))
                     n += 1
                     if len(rows) == CHUNK_ROWS:
-                        _write_chunk(writer, chunks / f"{n}.parquet", schema, rows)
+                        _write_chunk(writer, chunks / f"{n:012d}.parquet", schema, rows)
             if rows:
-                _write_chunk(writer, chunks / f"{n}.parquet", schema, rows)
+                _write_chunk(writer, chunks / f"{n:012d}.parquet", schema, rows)
+        if n == 0:
+            raise ValueError("Every eligible match has a hero outside the catalog")
 
         db.execute(
             """COPY (SELECT * FROM read_parquet(?))
@@ -150,6 +157,7 @@ def build_dataset(
             "valid_start_unix": valid,
             "test_start_unix": test,
             "match_counts": counts,
+            "skipped_unknown_heroes": unknown_heroes,
             "rows": n,
         }
         sidecar = parquet.with_suffix(".json")

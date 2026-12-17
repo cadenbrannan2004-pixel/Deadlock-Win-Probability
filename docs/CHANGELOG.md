@@ -26,13 +26,16 @@ Do not edit between the markers.
 
 - M2-2: added a training Parquet builder with minute snapshots, historical priors,
   final-minute exclusion and a 90-minute export buffer. The JSON sidecar records
-  chronological split boundaries and the hero catalog for serving.
+  chronological split boundaries and the hero catalog for serving. Matches with a hero
+  outside the catalog are skipped and counted in the sidecar. Replays fetch `start_time`
+  as Unix seconds, so DuckDB 2 works without `pytz`.
 - M2-1: added 112 Team0 snapshot features including 44 signed hero indicators, cached historical pair rates and tests for
   future-event and prior-window leakage. Credit Mid Boss kills to the killing team,
   exclude Core destruction and include both teams' net worth. Recorded follow-ups on M2-6, M3-2 and M3-4.
 
 ### Workflow and frontend
 
+- The PR Checker now runs on pull requests to any base branch, so stacked PRs are checked.
 - Updated ADR-001 and recorded ADR-005. One Orchestrator reuses three persistent worker
   chats for implementation, branch review and PR review. M4-5 uses Base UI
   (`@base-ui/react`) as the sole source of UI primitives.
