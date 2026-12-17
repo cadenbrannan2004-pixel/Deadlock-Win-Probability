@@ -1,0 +1,154 @@
+[
+  {
+    "hero_build": {
+      "hero_id": 1,
+      "hero_build_id": 18824,
+      "author_account_id": 394955797,
+      "last_updated_timestamp": 1732438980,
+      "publish_timestamp": null,
+      "name": "Wulfee7 Twitch - BEST INFERNUS 3-RD SPELL BUILD",
+      "language": 0,
+      "version": 29,
+      "origin_build_id": 0,
+      "tags": [],
+      "development_build": null,
+      "details": {
+        "mod_categories": [
+          {
+            "name": "Early Game 500 Souls",
+            "width": 662.0,
+            "height": 158.0,
+            "mods": [
+              {
+                "ability_id": 668299740
+              },
+              {
+                "ability_id": 558396679
+              }
+            ],
+            "optional": null
+          },
+          {
+            "name": "Mid Game 1250 Souls",
+            "width": 984.0,
+            "height": 300.0,
+            "mods": [
+              {
+                "ability_id": 1144549437
+              },
+              {
+                "ability_id": 3977876567
+              }
+            ],
+            "optional": null
+          }
+        ],
+        "ability_order": {
+          "currency_changes": [
+            {
+              "ability_id": 1593133799,
+              "currency_type": 2,
+              "delta": -1,
+              "annotation": null
+            },
+            {
+              "ability_id": 1593133799,
+              "currency_type": 1,
+              "delta": -1,
+              "annotation": null
+            },
+            {
+              "ability_id": 491391007,
+              "currency_type": 2,
+              "delta": -1,
+              "annotation": null
+            }
+          ]
+        }
+      }
+    },
+    "num_favorites": null,
+    "num_ignores": null,
+    "num_reports": null,
+    "num_weekly_favorites": 2824,
+    "rollup_category": 2
+  },
+  {
+    "hero_build": {
+      "hero_id": 1,
+      "hero_build_id": 256053,
+      "author_account_id": 29715818,
+      "last_updated_timestamp": 1795817403,
+      "publish_timestamp": 1795817403,
+      "name": "SN|P3R : Molten Fury",
+      "language": 0,
+      "version": 311,
+      "origin_build_id": 239350,
+      "tags": [
+        2480592370,
+        1250307611,
+        2480592370
+      ],
+      "development_build": null,
+      "details": {
+        "mod_categories": [
+          {
+            "name": "1. Early",
+            "width": 795.0,
+            "height": 168.0,
+            "mods": [
+              {
+                "ability_id": 668299740
+              },
+              {
+                "ability_id": 7409189
+              }
+            ],
+            "optional": null
+          },
+          {
+            "name": "Early Options",
+            "width": 202.5,
+            "height": 168.0,
+            "mods": [
+              {
+                "ability_id": 2447176615
+              },
+              {
+                "ability_id": 3633614685
+              }
+            ],
+            "optional": true
+          }
+        ],
+        "ability_order": {
+          "currency_changes": [
+            {
+              "ability_id": 1593133799,
+              "currency_type": 2,
+              "delta": -1,
+              "annotation": null
+            },
+            {
+              "ability_id": 1593133799,
+              "currency_type": 1,
+              "delta": -1,
+              "annotation": null
+            },
+            {
+              "ability_id": 3516947824,
+              "currency_type": 2,
+              "delta": -1,
+              "annotation": null
+            }
+          ]
+        }
+      }
+    },
+    "num_favorites": null,
+    "num_ignores": null,
+    "num_reports": null,
+    "num_weekly_favorites": null,
+    "rollup_category": null
+  }
+]

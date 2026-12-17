@@ -93,11 +93,13 @@ and typed, and the live-API findings (CS fields, delay, rate limits) are written
   - Done when: tests on a fixture match check the state at several times `t`.
   - Notes: Added `soulledger.timeline` to reconstruct inventory, combat, sampled stats and
     team objectives. `tests/test_timeline.py` checks event boundaries and future leakage.
-- [ ] **M1-6** `data`: Analytics clients for counters, synergy, item WPA and builds
+- [x] **M1-6** `data`: Analytics clients for counters, synergy, item WPA and builds
   - Goal: cached, typed access to `/v1/analytics/hero-counter-stats`,
     `/v1/analytics/hero-synergy-stats`, `/v1/analytics/item-wpa-stats` (Experimental),
     `/v1/builds` and `/v1/analytics/hero-build-stats` (with `hero_ids`).
   - Done when: each returns typed rows from recorded responses in tests.
+  - Notes: Added `soulledger.analytics` on the M1-1 client and replayed trimmed responses
+    from all five endpoints in `tests/test_analytics.py`.
 - [x] **M1-7** `ui`: Mock-data UI shell
   - Goal: bring the M4-5 scaffold forward so the owner can try the Live Companion locally.
   - Done when: roster selection and match ID entry open all five panels with fixture data,
@@ -116,6 +118,12 @@ every game phase, and every prediction comes with its top factors and a threat r
   - Goal: `features.snapshot(match_state, t)` from rosters, matchup and synergy priors,
     economy, items and objectives, using only information up to `t`.
   - Done when: a leakage test shows a snapshot is unchanged when events after `t` change.
+  - Notes: Training `Stats` samples arrive every 3–5 minutes, while live data refreshes
+    every 3 seconds. Snapshot at sample times or include `t − stats.sampled_at` as a
+    feature to account for stale samples. Assists are sampled and lack exact event times.
+    The Rejuvenator goes to `team_claimed`, which differed from `team_killed` in about
+    13% of rows in the review sample. **Owner decision pending** on crediting
+    `team_claimed` at the Mid Boss kill time.
 - [ ] **M2-2** `ml`: Training dataset builder
   - Goal: snapshots at fixed intervals (`t = 0` draft, then every minute) for many matches,
     split by match and by patch so no match is in two splits.

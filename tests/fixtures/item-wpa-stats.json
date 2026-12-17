@@ -1,0 +1,28 @@
+[
+  {
+    "item_id": 2108215830,
+    "bucket": 0,
+    "wpa": 4.352182499478382,
+    "wpa_low": 1.291911338899511,
+    "wpa_high": 7.4124536600572535,
+    "standard_error": 1.551269852413152,
+    "grade": "clearly_better",
+    "purchases": 1785,
+    "effective_purchases": 750.8789645647973,
+    "hero_wpa_raw": null,
+    "hero_weight": null
+  },
+  {
+    "item_id": 1976391348,
+    "bucket": 0,
+    "wpa": 3.174394125456582,
+    "wpa_low": 2.0217816477526167,
+    "wpa_high": 4.327006603160547,
+    "standard_error": 0.5607207302555488,
+    "grade": "clearly_better",
+    "purchases": 16463,
+    "effective_purchases": 5747.135249969122,
+    "hero_wpa_raw": null,
+    "hero_weight": null
+  }
+]
