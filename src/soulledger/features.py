@@ -1,0 +1,168 @@
+"""Team-0 features from a point-in-time state and pre-match reference data."""
+
+from collections import Counter
+from collections.abc import Iterable, Mapping
+from dataclasses import dataclass
+from functools import lru_cache
+from itertools import combinations, product
+from statistics import fmean
+from types import MappingProxyType
+
+from soulledger import analytics
+from soulledger.api import DeadlockAPIClient
+from soulledger.assets import Item
+from soulledger.timeline import TEAMS, MatchState, PlayerState
+
+# Pending owner confirmation: the export timestamps the kill but not the claim.
+CREDIT_MID_BOSS_CLAIM_AT_KILL = True
+
+Rates = Mapping[tuple[int, int], float]
+Vector = dict[str, int | float | None]
+OBJECTIVES = {
+    "Tier1Lane": "guardians",
+    "Tier2Lane": "walkers",
+    "BarrackBossLane": "barracks",
+    "TitanShieldGenerator": "shrines",
+    "Titan": "titans",
+    "Core": "cores",
+    "MidBoss": "mid_boss",
+}
+
+
+@dataclass(frozen=True)
+class Priors:
+    window_end: int  # Inclusive Unix second.
+    counters: Rates
+    synergy: Rates
+    items: Mapping[int, Item]
+
+
+@lru_cache(maxsize=16)
+def _rates(client: DeadlockAPIClient, midnight: int) -> tuple[Rates, Rates]:
+    filters = analytics.Filters(
+        min_unix_timestamp=midnight - 14 * analytics.DAY,
+        max_unix_timestamp=midnight - 1,
+    )
+    counters = {
+        (r.hero_id, r.enemy_hero_id): r.wins / r.matches_played
+        for r in analytics.hero_counter_stats(client, filters=filters, ttl_s=None)
+        if r.matches_played
+    }
+    synergy = {
+        (min(r.hero_id1, r.hero_id2), max(r.hero_id1, r.hero_id2)): r.wins
+        / r.matches_played
+        for r in analytics.hero_synergy_stats(client, filters=filters, ttl_s=None)
+        if r.matches_played
+    }
+    return MappingProxyType(counters), MappingProxyType(synergy)
+
+
+def build_priors(
+    client: DeadlockAPIClient, cutoff: int, items: Mapping[int, Item]
+) -> Priors:
+    """Use the 14 complete UTC days before cutoff's date. Supply the patch's item catalog."""
+    midnight = cutoff // analytics.DAY * analytics.DAY
+    counters, synergy = _rates(client, midnight)
+    return Priors(midnight - 1, counters, synergy, items)
+
+
+def _mean(rates: Rates, pairs: Iterable[tuple[int, int]]) -> float | None:
+    values = [rates[pair] for pair in pairs if pair in rates]
+    return fmean(values) if values else None
+
+
+def _difference(left: int | None, right: int | None) -> int | None:
+    return None if left is None or right is None else left - right
+
+
+def _objective_counts(match_state: MatchState) -> Counter[tuple[str, str]]:
+    objectives: Counter[tuple[str, str]] = Counter()
+    for team in match_state.teams:
+        for event in team.destroyed:
+            if event.destroyed_at > match_state.time_s:
+                continue
+            credit = team.team
+            if event.name == "MidBoss" and CREDIT_MID_BOSS_CLAIM_AT_KILL:
+                credit = event.claimed_by or credit
+            kind = OBJECTIVES[event.name.rstrip("0123456789")]
+            objectives[credit, kind] += 1
+    return objectives
+
+
+def _team_totals(side: list[PlayerState]) -> dict[str, int | None]:
+    sampled = {
+        "cs": "creep_kills",
+        "denies": "denies",
+        "neutral_kills": "neutral_kills",
+        "level": "level",
+        "assists": "assists",
+    }
+    kills = sum(p.kills for p in side)
+    deaths = sum(p.deaths for p in side)
+    sums: dict[str, int | None] = {
+        "kills": kills,
+        "deaths": deaths,
+        "kd": kills - deaths,
+    }
+    for name, attr in sampled.items():
+        values = [getattr(p.stats, attr) for p in side if p.stats is not None]
+        sums[name] = sum(values) if len(values) == 6 and None not in values else None
+    return sums
+
+
+def snapshot(match_state: MatchState, t: int, priors: Priors) -> Vector:
+    """Build one stable, flat row. All signed differences are Team0 minus Team1."""
+    if t < 0 or t != match_state.time_s:
+        raise ValueError("Snapshot time must match the supplied state")
+    if priors.window_end >= match_state.start_time:
+        raise ValueError("Prior window must close before match start")
+    teams = {team.team: team for team in match_state.teams}
+    players = [
+        sorted((p for p in match_state.players if p.team == team), key=lambda p: p.slot)
+        for team in TEAMS
+    ]
+    if any(len(side) != 6 for side in players) or set(teams) != set(TEAMS):
+        raise ValueError("Expected two teams of six")
+    heroes = [[p.hero_id for p in side] for side in players]
+    out: Vector = {
+        "time_s": t,
+        "counter_rate": _mean(priors.counters, product(*heroes)),
+    }
+    objectives = _objective_counts(match_state)
+    totals: list[dict[str, int | None]] = []
+    at_sample = True
+    for i, side in enumerate(players):
+        prefix = f"team{i}_"
+        out[prefix + "synergy_rate"] = _mean(
+            priors.synergy, combinations(sorted(heroes[i]), 2)
+        )
+        for j, p in enumerate(side, 1):
+            out[f"{prefix}hero_{j}"] = p.hero_id
+            age = None if p.stats is None else t - p.stats.sampled_at
+            if age is not None and age < 0:
+                raise ValueError("Future stat sample")
+            out[f"{prefix}sample_age_s_{j}"] = age
+            at_sample &= age == 0
+
+        sums = _team_totals(side)
+        totals.append(sums)
+        for name, value in sums.items():
+            out[prefix + name] = value
+        for kind in OBJECTIVES.values():
+            out[prefix + kind] = objectives[TEAMS[i], kind]
+
+        held = [priors.items[item_id] for p in side for item_id in p.items]
+        counts = Counter(item.tier for item in held)
+        for tier in range(1, 6):
+            out[f"{prefix}tier_{tier}"] = counts[tier]
+        out[prefix + "item_souls"] = sum(
+            item.cost for item in held if not (item.tier == 5 and item.cost == 9999)
+        )
+
+    out["at_sample"] = int(at_sample)
+    out["net_worth_diff"] = _difference(
+        teams["Team0"].net_worth, teams["Team1"].net_worth
+    )
+    for name in totals[0]:
+        out[name + "_diff"] = _difference(totals[0][name], totals[1][name])
+    return out

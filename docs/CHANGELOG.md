@@ -22,6 +22,12 @@ Do not edit between the markers.
 
 ## Unreleased
 
+### Milestone 2: Win Probability, Threat & Explainability Engine
+
+- M2-1: added 80 Team0 snapshot features, cached historical pair rates and tests for
+  future-event and prior-window leakage. Mid Boss claim credit at kill time is provisional
+  pending owner confirmation. Recorded follow-ups on M2-6, M3-2 and M3-4.
+
 ### Workflow and frontend
 
 - Updated ADR-001 and recorded ADR-005. One Orchestrator reuses three persistent worker
