@@ -8,6 +8,7 @@ Managed by `.github/workflows/bible-post-merge.yml` via `scripts/sync_bible.py -
 Do not edit between the markers.
 
 <!-- PR-LOG:START -->
+- #1: [Milestone 0: Living Bible context hub, sync script, and PR checker](https://github.com/cadenbrannan2004-pixel/Deadlock-Win-Probability/pull/1), merged 2026-12-17
 <!-- PR-LOG:END -->
 
 ## Unreleased
