@@ -16,6 +16,12 @@ Do not edit between the markers.
 
 ## Unreleased
 
+### Workflow and frontend
+
+- Updated ADR-001 and recorded ADR-005. One Orchestrator reuses three persistent worker
+  chats for implementation, branch review and PR review. M4-5 will install Base UI
+  (`@base-ui/react`) as the sole source of UI primitives.
+
 ### Milestone 1: Data Layer, Game Assets & Deadlock API Clients
 
 - M1-2: added `scripts/probe_live_api.py`, which captures a live match from the SSE live query
@@ -24,8 +30,6 @@ Do not edit between the markers.
   live; neutral souls are not; the delay is about 35 s and updates come every 3 s; a match
   outside the Watch tab works by `match_id`; and the observed unauthenticated rate limits.
   Added ADR-004 (Live Broadcast Mode data contract) and notes on cards M4-3, M4-7 and M4-12.
-- Workflow: amended ADR-001 and `AGENTS.md`. Build and review agents run as standalone
-  top-level threads starting at `medium` reasoning.
 - M1-1: added `soulledger.api.DeadlockAPIClient`, an `httpx` client for `api.deadlock-api.com`
   with a disk cache in `data/cache/`, retry and backoff for transport errors, 429 and 5xx
   (honouring `Retry-After`), optional request pacing, typed errors, and a streaming helper for
