@@ -211,10 +211,11 @@ needs a consistent source of interactive components that leaves styling to the p
 
 ### Decision
 
-Keep one Orchestrator chat and reuse exactly three worker chats for every task. The Builder
-implements each change, the Code Reviewer reviews the branch before a PR opens, and the
-PR Reviewer reviews the opened PR alongside the automated PR Checker. The Orchestrator
-plans and tracks work without writing code.
+Keep one Orchestrator chat and reuse exactly three worker chats for every task. The
+Orchestrator plans and tracks work without writing code. The Builder implements each
+change using Claude Opus 5.5 by default. The owner can switch the Builder's model for
+a session. The Code Reviewer (Gemini 4 Neon) reviews the branch before a PR opens.
+The PR Reviewer reviews the opened PR alongside the automated PR Checker.
 
 Install `@base-ui/react` with the M4-5 scaffold. Use Base UI exclusively for UI primitives
 and style them with project CSS and tokens.
