@@ -13,9 +13,11 @@ Required for every AI agent working in this repo. Follow these steps in order.
    - **Builder** (Claude Opus 5.5 by default, with session changes at the owner's discretion)
      builds on a branch or worktree. Never push to `main`. Open a PR only after the Code Reviewer
      has reviewed the branch.
+     The Builder must always use a different model from the Code Reviewer.
    - **Code Reviewer** (Gemini 4 Neon) reviews the branch before any PR opens. Report
      findings and leave fixes to the Builder.
-   - **PR Reviewer** reviews the opened PR alongside the automated PR Checker.
+   - **PR Reviewer** (Claude Opus 5.5) reviews the opened PR alongside the automated
+     PR Checker.
 3. **Set up** with Python 3.11 or newer:
    `python3 -m venv .venv && .venv/bin/pip install -e '.[dev]'`
 4. **Keep the Bible current in every PR:**

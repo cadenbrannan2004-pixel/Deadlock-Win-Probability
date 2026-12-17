@@ -43,9 +43,11 @@ Use one Orchestrator chat and exactly three persistent worker chats. Reuse them 
    decision. It writes no code.
 2. The **Builder** builds each card on a branch or worktree. Claude Opus 5.5 is the default.
    The owner may change the model for a session.
+   The Builder must always use a different model from the Code Reviewer.
 3. The **Code Reviewer** (Gemini 4 Neon) reviews the branch before any PR opens.
-4. The **PR Reviewer** reviews the opened PR alongside the automated **PR Checker**
-   (GitHub Actions), which runs lint, formatting, tests and the Bible checks.
+4. The **PR Reviewer** (Claude Opus 5.5) reviews the opened PR alongside the automated
+   **PR Checker** (GitHub Actions), which runs lint, formatting, tests and the
+   Bible checks.
 5. **Post-merge automation** records the merged PR and re-syncs the Bible.
 
 ### Consequences
@@ -215,7 +217,8 @@ Keep one Orchestrator chat and reuse exactly three worker chats for every task. 
 Orchestrator plans and tracks work without writing code. The Builder implements each
 change using Claude Opus 5.5 by default. The owner can switch the Builder's model for
 a session. The Code Reviewer (Gemini 4 Neon) reviews the branch before a PR opens.
-The PR Reviewer reviews the opened PR alongside the automated PR Checker.
+The Builder and Code Reviewer must always use different models. The PR Reviewer
+(Claude Opus 5.5) reviews the opened PR alongside the automated PR Checker.
 
 Install `@base-ui/react` with the M4-5 scaffold. Use Base UI exclusively for UI primitives
 and style them with project CSS and tokens.
