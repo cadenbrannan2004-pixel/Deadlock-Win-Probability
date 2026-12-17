@@ -25,8 +25,8 @@ Do not edit between the markers.
 ### Milestone 2: Win Probability, Threat & Explainability Engine
 
 - M2-3: added `python -m soulledger.baseline`, a draft-only L2 logistic regression at
-  `t = 0` that rejects non-draft features and is scored on the test split against base-rate
-  and prior-only references. Added `numpy` as a runtime dependency. M2-2 now drops matches
+  `t = 0` that rejects non-draft features. It saves the draft or prior-only model,
+  whichever has the lower valid log loss, and scores both and the base rate on test. Added `numpy` as a runtime dependency. M2-2 now drops matches
   with heroes outside the catalog before the limit and split boundaries, and floors
   `start_time` seconds in replays.
 - M2-2: added a training Parquet builder with minute snapshots, historical priors,

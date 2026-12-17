@@ -43,7 +43,10 @@ class DraftModel:
             self.features, self.mean, self.scale, self.coef, strict=True
         ):
             z += w * (_fill(name, vector[name]) - mu) / s
-        return 1 / (1 + math.exp(-z))
+        if z >= 0:
+            return 1 / (1 + math.exp(-z))
+        e = math.exp(z)  # Stable for very negative z.
+        return e / (1 + e)
 
     def save(self, path: Path) -> None:
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -60,7 +63,7 @@ def _fill(name: str, value: float | None) -> float:
 
 
 def _sigmoid(z: np.ndarray) -> np.ndarray:
-    return 1 / (1 + np.exp(-z))
+    return np.exp(-np.logaddexp(0, -z))
 
 
 def _newton(x: np.ndarray, y: np.ndarray, l2: float) -> np.ndarray:
@@ -109,8 +112,10 @@ def _predict(model: DraftModel, x: np.ndarray) -> np.ndarray:
     return _sigmoid(z)
 
 
-def auc(y: np.ndarray, p: np.ndarray) -> float:
-    """Mann-Whitney AUC with tied scores counted as half."""
+def auc(y: np.ndarray, p: np.ndarray) -> float | None:
+    """Mann-Whitney AUC with tied scores counted as half. None with only one class."""
+    if len(np.unique(y)) < 2:
+        return None
     _, inverse, counts = np.unique(p, return_inverse=True, return_counts=True)
     ranks = (np.cumsum(counts) - (counts - 1) / 2)[inverse]
     pos = y.sum()
@@ -170,33 +175,50 @@ def train(dataset: Path, output: Path = MODEL_PATH) -> dict:
     if not (len(yv) and len(ys)):
         raise ValueError("The dataset needs valid and test splits")
 
-    def tuned(columns: list[int]) -> DraftModel:
+    def tuned(columns: list[int]) -> tuple[float, DraftModel]:
+        """Best valid log loss over LAMBDAS, and that penalty refit on train + valid."""
         names = [features[i] for i in columns]
-        best = min(
-            LAMBDAS,
-            key=lambda l2: metrics(
-                yv,
-                _predict(fit(xt[:, columns], yt, names, hero_ids, l2), xv[:, columns]),
-            )["log_loss"],
+        loss, best = min(
+            (
+                metrics(
+                    yv,
+                    _predict(
+                        fit(xt[:, columns], yt, names, hero_ids, l2), xv[:, columns]
+                    ),
+                )["log_loss"],
+                l2,
+            )
+            for l2 in LAMBDAS
         )
         x = np.vstack([xt, xv])[:, columns]
-        return fit(x, np.concatenate([yt, yv]), names, hero_ids, best)
+        return loss, fit(x, np.concatenate([yt, yv]), names, hero_ids, best)
 
-    model = tuned(list(range(len(features))))
     rates = [features.index(f) for f in RATES]
-    prior = tuned(rates)
+    candidates = {
+        "draft_baseline": (
+            list(range(len(features))),
+            *tuned(list(range(len(features)))),
+        ),
+        "prior_only": (rates, *tuned(rates)),
+    }
+    # Select on valid only; test is scored once for the report.
+    selected = min(candidates, key=lambda name: candidates[name][1])
     base_rate = float(np.concatenate([yt, yv]).mean())
     report = {
         "dataset": str(dataset),
         "matches": {k: len(v[1]) for k, v in splits.items()},
-        "l2": model.l2,
+        "selected": selected,
+        "valid_log_loss": {name: c[1] for name, c in candidates.items()},
+        "l2": {name: c[2].l2 for name, c in candidates.items()},
         "test": {
-            "draft_baseline": metrics(ys, _predict(model, xs)),
-            "prior_only": metrics(ys, _predict(prior, xs[:, rates])),
+            **{
+                name: metrics(ys, _predict(model, xs[:, columns]))
+                for name, (columns, _, model) in candidates.items()
+            },
             "base_rate": metrics(ys, np.full(len(ys), base_rate)),
         },
     }
-    model.save(output)
+    candidates[selected][2].save(output)
     output.with_suffix(".metrics.json").write_text(json.dumps(report, indent=2) + "\n")
     return report
 
@@ -213,10 +235,10 @@ def main() -> None:
     parser.add_argument("--output", type=Path, default=MODEL_PATH)
     args = parser.parse_args()
     report = train(args.dataset, args.output)
-    print(json.dumps({"matches": report["matches"], "l2": report["l2"]}))
+    print(json.dumps({k: report[k] for k in ("matches", "selected", "l2")}))
     for name, m in report["test"].items():
         print(
-            f"{name:15} log loss {m['log_loss']:.4f}  Brier {m['brier']:.4f}  AUC {m['auc']:.4f}"
+            f"{name:15} log loss {m['log_loss']:.4f}  Brier {m['brier']:.4f}  AUC {m['auc'] if m['auc'] is None else round(m['auc'], 4)}"
         )
 
 
