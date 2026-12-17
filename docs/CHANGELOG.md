@@ -8,6 +8,7 @@ Managed by `.github/workflows/bible-post-merge.yml` via `scripts/sync_bible.py -
 Do not edit between the markers.
 
 <!-- PR-LOG:START -->
+- #3: [M1-1: Deadlock REST API client with caching and rate limiting](https://github.com/cadenbrannan2004-pixel/Soul-Ledger/pull/3), merged 2026-12-17
 - #2: [SoulLedger: Living Bible vision, Milestones 1-6, and package rename](https://github.com/cadenbrannan2004-pixel/Deadlock-Win-Probability/pull/2), merged 2026-12-17
 - #1: [Milestone 0: Living Bible context hub, sync script, and PR checker](https://github.com/cadenbrannan2004-pixel/Deadlock-Win-Probability/pull/1), merged 2026-12-17
 <!-- PR-LOG:END -->
