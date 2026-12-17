@@ -55,13 +55,23 @@ and typed, and the live-API findings (CS fields, delay, rate limits) are written
     `Retry-After` or exponential backoff, and paces calls with `min_interval_s`. `stream()`
     opens the live SSE query with the same base URL and `X-API-KEY` header. Tests in
     `tests/test_api.py` run offline on `httpx.MockTransport`.
-- [ ] **M1-2** `data`: Live API and SSE feasibility check
+- [x] **M1-2** `data`: Live API and SSE feasibility check
   - Goal: know, with numbers, what `/v1/matches/active` and `/v1/matches/demo/live/query`
     give: whether per-player CS, denies, souls and items are present, the real delay, update
     rate, and rate limits with and without an API key. Test whether passing a `match_id` that
     is not in the Watch tab directly to the live query works for Live Broadcast Mode.
   - Done when: a script captures a live session to `data/raw/` and a findings section is added
     to ARCHITECTURE.md. Any gap that changes M4 gets an ADR.
+  - Notes: `scripts/probe_live_api.py` (tests in `tests/test_probe_live_api.py`); findings in
+    [ARCHITECTURE.md](ARCHITECTURE.md#live-api-and-sse-findings-m1-2), decisions in
+    [ADR-004](DECISIONS.md#adr-004-live-broadcast-mode-data-contract). Live: CS
+    (`m_iLastHits`), denies, net worth, unspent souls, KDA, level, damage, and items
+    (`m_vecUpgrades`). Not live: the soul breakdown (`m_iCreepGoldNeutral` and the other
+    `m_iCreepGold*` columns are always 0). Tick rate 64, one 3 s fragment every 3 s, delay
+    about 35 s (up to about 105 s, depending on what `start_time` means). A match outside the
+    Watch tab works by `match_id` (first row after about 57 s). No API key: 6 spectates per hour
+    per IP, then `429` with `retry-after`; `broadcast_url` and spectates from the last hour are
+    free. Keyed limits not tested.
 - [ ] **M1-3** `data`: Game assets loader (heroes, items, build tags)
   - Goal: typed, cached hero and item tables with item slot, cost and tier, from
     `/v1/assets/heroes`, `/v1/assets/items` and `/v1/assets/build-tags`.
@@ -161,6 +171,9 @@ builds, with the delay labeled.
   - Goal: `soulledger.service.live` follows one match, keeps its match state current, reports the
     data's delay, and falls back to Instant Matchup Mode if the match is lost.
   - Done when: a test replays a recorded SSE capture from M1-2 into the expected states.
+  - Notes: follow [ADR-004](DECISIONS.md#adr-004-live-broadcast-mode-data-contract): one
+    `match_id` spectate, then the `broadcast_url`; at most three streams; one state per 3 s
+    fragment; reconnect on a dropped stream.
 - [ ] **M4-4** `api`: Live state endpoint
   - Goal: push the live match state, win probability, threats, alerts and items to the browser
     (SSE or WebSocket).
@@ -176,6 +189,8 @@ builds, with the delay labeled.
   - Goal: both teams' CS, CS/min, denies, neutral souls, soul difference against your lane
     opponent, KDA, net worth, objectives and items, with the delay shown.
   - Done when: a component test renders a recorded state.
+  - Notes: neutral souls are not in the live stream (ADR-004). Leave them out unless they are
+    derived from `CurrencyChangedEvent`. The delay label is about 35 s, not 2 to 3 minutes.
 - [ ] **M4-8** `ui`: Win probability display with top factors
   - Goal: current win probability, its trend over the match so far, and the top factors.
   - Done when: a component test renders a recorded state.
@@ -193,6 +208,8 @@ builds, with the delay labeled.
   - Goal: one command runs service and web app; a documented manual test in a real game for
     both modes.
   - Done when: the run and the test steps are in the README, with screenshots in the PR.
+  - Notes: in the manual test, compare the stream's game clock with the in-game clock to pin
+    down the spectator delay (ADR-004).
 
 ## Milestone 5: Section 2 — Post-Match Companion
 

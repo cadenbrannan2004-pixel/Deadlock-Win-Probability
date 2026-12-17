@@ -56,6 +56,14 @@ Split the work into fixed roles:
   descriptions. The PR Checker's `No AI attribution` job enforces this on commit messages and
   the PR body.
 
+### Amendment (2026-12-17, at the owner's request)
+
+The orchestrator launches each implementation agent (Claude Opus 5.5) and review agent
+(Gemini 4 Neon) as a **standalone top-level thread**, not a hidden subagent, starting at
+**`medium` reasoning** (`effort: "medium"` / `thought_level: "medium"`). The owner can then
+see every worker in the sidebar and raise or lower its reasoning level, or add skills, while
+it runs. The roles and the review-before-PR rule are unchanged.
+
 ## ADR-002: Automated Living Bible and CI Sync
 
 **Status:** Accepted
@@ -130,3 +138,64 @@ executable later.
   the hidden stats are not available, the M4 scoreboard cards change, recorded in a new ADR.
 - The service API is the only contract with the front end, so endpoints need stable,
   typed responses.
+
+## ADR-004: Live Broadcast Mode Data Contract
+
+**Status:** Accepted
+**Date:** 2026-12-17
+
+### Context
+
+[ADR-003](#adr-003-live-safe-shared-core-and-dual-mode-live-companion) made Live Broadcast
+Mode depend on the `/v1/matches/demo/live/query` SSE stream and asked M1-2 to measure it
+first. The measurements are in
+[ARCHITECTURE.md](ARCHITECTURE.md#live-api-and-sse-findings-m1-2). Several of them change how
+Milestone 4 must use the stream:
+
+- CS, denies, net worth, unspent souls, KDA, level, damage and current items are all live, but
+  the soul breakdown columns (`m_iCreepGoldNeutral` and the other `m_iCreepGold*`) are always
+  0, so neutral (jungle) souls are not directly available.
+- The delay is about 35 s (at most about 105 s), not 2 to 3 minutes. Data arrives as one 3 s
+  fragment every 3 s, and a new stream starts with only the last 27 s of backlog.
+- Spectating a new `match_id` costs 1 of 6 per hour per IP without an API key and takes about
+  55 s to start. It can fail with a `504` on the first try. A `broadcast_url`, or a match
+  spectated in the last hour, is free and starts in about 1 s.
+- A match outside the Watch tab works by `match_id`.
+- Entity rows repeat every tick (about 900 rows per second for the player controllers), a
+  server-side `tick` filter returns nothing, and the server can close a stream at any time.
+- `ItemAcquiredEvent` and `ObjectiveMaskEvent` did not stream; `ItemPurchaseNotificationEvent`,
+  `HeroKilledEvent`, `BossKilledEvent` and `CurrencyChangedEvent` did.
+
+### Decision
+
+- **Spectate once, then use the broadcast URL.** The live adapter passes a `match_id` only to
+  the first query. After the first row it looks the match up in `/v1/matches/live/urls`
+  and uses that `broadcast_url` for every other query and every reconnect. A `504` or
+  `status` events mean "retry the same `match_id`" (cached spectates are free for an hour);
+  a `429` means "stay in Instant Matchup Mode until `retry_after`".
+- **At most three concurrent streams per match:** the player controllers, the game rules, and
+  the item purchase events. KDA comes from the controller columns. Objectives come from
+  `/v1/matches/active`'s objective masks, or from a `BossKilledEvent` stream opened only when
+  the match is not in that list.
+- **Client-side downsampling.** The adapter keeps the latest row per player per fragment and
+  emits one match-state update per 3 s fragment. It never asks the server to filter on `tick`.
+- **Items from `m_vecUpgrades`.** Decode each entry's first 4 bytes (little-endian) as the item
+  id. Purchase events add timing only from the moment the stream connected.
+- **Game clock from the stream:** `(tick - m_nTotalPausedTicks) / 64 - m_flGameStartTime`. The
+  UI shows the delay as wall time minus (`start_time` + server time), labeled as an estimate.
+- **Neutral souls are derived or dropped.** M4-7 shows CS, CS/min, denies, net worth and soul
+  difference from the live columns. Neutral souls are shown only if a later card proves the
+  `CurrencyChangedEvent.currency_source` codes that mean neutral souls; until then the
+  column is left out.
+
+### Consequences
+
+- Live Broadcast Mode costs one spectate per match per hour, so six matches an hour work
+  without an API key.
+- The adapter must handle reconnects, `status` retries and a first-try `504` as normal
+  events, not failures.
+- Recorded captures from `scripts/probe_live_api.py` are the fixtures for M4-3's replay test.
+- M4 card changes: M4-3 follows this contract (one spectate, broadcast URL reuse, three
+  streams, per-fragment state, reconnect); M4-7 drops neutral souls unless they are derived
+  as above, and labels the delay as about 35 s, not 2 to 3 minutes; M4-12's manual test
+  checks the measured delay against the in-game clock.

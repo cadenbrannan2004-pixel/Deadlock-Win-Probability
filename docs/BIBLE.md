@@ -31,8 +31,10 @@ a desktop executable (Tauri or Electron) without changing the core.
 
 1. **Live In-Game Companion (primary focus, built first).** Open in a browser while playing.
    - **Dual-team live scoreboard** with the stats Deadlock hides in game: Creep Score (CS),
-     CS/min, denies, neutral (jungle) souls, soul difference against your lane opponent, plus
-     KDA, net worth, objectives and items for all 12 players.
+     CS/min, denies, soul difference against your lane opponent, plus KDA, net worth,
+     objectives and items for all 12 players. Neutral (jungle) souls are not in the live
+     stream, so they are shown only if derived from `CurrencyChangedEvent`
+     ([ADR-004](DECISIONS.md#adr-004-live-broadcast-mode-data-contract)).
    - **Win probability** driven by both 6-hero rosters and the live game state and economy.
    - **"Who Counters You" threat panel**: ranks the enemy heroes most dangerous to your hero,
      says why, and alerts on power spikes (a key threat finishes a major item or pulls ahead).
@@ -50,8 +52,9 @@ a desktop executable (Tauri or Electron) without changing the core.
        `/v1/matches/demo/live/query` SSE stream (per-player CS, denies, items, KDA), given a
        `match_id` or a broadcast URL. `/v1/matches/active` (the top 200 Watch-tab matches:
        rosters, team net worth, objectives) finds matches automatically; other matches need
-       their `match_id`. It lags the real game by Valve's ~2–3 minute spectator delay and is
-       rate-limited.
+       their `match_id` (verified to work for matches outside the Watch tab). It lags the
+       real game by Valve's spectator delay (measured at about 35 s, at most about 105 s),
+       updates every 3 s, and spectating a new `match_id` is rate-limited.
 2. **Post-Match Companion.** Look up a match by ID or a Steam account and get the full win
    probability timeline, the biggest turning points (Mid-Boss, Walkers, teamfights),
    per-player Win Probability Added (WPA), an item timing and build review (what you bought
@@ -151,23 +154,24 @@ hand. CI fails if it is stale.
 | --- | ---: |
 | `tests/test_api.py` | 29 |
 | `tests/test_config.py` | 4 |
+| `tests/test_probe_live_api.py` | 13 |
 | `tests/test_sync_bible.py` | 24 |
 
-57 tests in 3 files.
+70 tests in 4 files.
 
 ### Milestone progress (`docs/MILESTONES.md`)
 
 | Milestone | Cards done | Status |
 | --- | ---: | --- |
 | Milestone 0: Project Foundation & Living Bible | 7/7 | complete |
-| Milestone 1: Data Layer, Game Assets & Deadlock API Clients | 1/6 | in progress |
+| Milestone 1: Data Layer, Game Assets & Deadlock API Clients | 2/6 | in progress |
 | Milestone 2: Win Probability, Threat & Explainability Engine | 0/7 | planned |
 | Milestone 3: Counter-Item & Community Build Recommender | 0/4 | planned |
 | Milestone 4: Section 1 MVP — Live In-Game Companion Web App | 0/12 | planned |
 | Milestone 5: Section 2 — Post-Match Companion | 0/6 | planned |
 | Milestone 6: Section 3 — Build Playground & Desktop Packaging | 0/5 | planned |
 
-8/47 cards complete across 7 milestones.
+9/47 cards complete across 7 milestones.
 
 ### Architecture decisions (`docs/DECISIONS.md`)
 
@@ -176,6 +180,7 @@ hand. CI fails if it is stale.
 | ADR-001 | Multi-Agent Orchestration and Review Pipeline | Accepted |
 | ADR-002 | Automated Living Bible and CI Sync | Accepted |
 | ADR-003 | Live-Safe Shared Core and Dual-Mode Live Companion | Accepted |
+| ADR-004 | Live Broadcast Mode Data Contract | Accepted |
 
-3 ADRs recorded.
+4 ADRs recorded.
 <!-- AUTO-SYNC:END -->

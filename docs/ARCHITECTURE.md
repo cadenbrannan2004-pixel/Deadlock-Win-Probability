@@ -59,14 +59,122 @@ skip files. `match_player` can hold duplicate rows from incremental export; dedu
 | `/v1/players/{account_id}/match-history` | A Steam account's recent matches (post-match, M5) |
 | `/v1/matches/active` | Automatic discovery: the top ~200 Watch-tab matches, with rosters, team net worth, objectives |
 | `/v1/matches/live/urls` | Broadcast URLs for live matches |
+| `/v1/matches/demo/schema` | The entity and event tables, with columns and types, that demo and live queries can select from |
 | `/v1/matches/demo/live/query` | Server-Sent Events (SSE): SQL over a live broadcast, per-player CS, denies, items, KDA. Takes a `broadcast_url` from `/v1/matches/live/urls` or a `match_id`, in which case the server spectates the lobby itself. |
 
-Live data lags the real game by Valve's ~2–3 minute spectator delay. `/v1/matches/active` is
-only the automatic discovery limit: a match outside the top 200 can still be followed by
-passing its `match_id` to the live query. The live query is rate-limited: 6 requests per hour
-per IP without an API key, or 10 per 10 minutes and 50 per hour with one. Card M1-2 measures
-these limits, and whether a non-Watch-tab `match_id` works, before any live feature is built
-on them.
+`/v1/matches/active` is only the automatic discovery limit: a match outside the Watch tab can
+still be followed by passing its `match_id` to the live query, which M1-2 verified. Measured
+delay, cadence, fields and rate limits are in [Live API and SSE findings](#live-api-and-sse-findings-m1-2);
+the resulting rules for Live Broadcast Mode are [ADR-004](DECISIONS.md#adr-004-live-broadcast-mode-data-contract).
+
+## Live API and SSE findings (M1-2)
+
+Measured on 2026-12-17 from five live captures by `scripts/probe_live_api.py` (no API key
+configured, so every number below is unauthenticated). Raw captures are in `data/raw/`
+(git-ignored). Re-run the script to refresh them.
+
+### Discovery endpoints
+
+| Endpoint | Observed |
+|---|---|
+| `/v1/matches/active` | 150 matches (the docs say up to 200), all started in roughly the last 5 to 60 minutes. Each has `match_id`, `start_time`, 12 players (`account_id`, `team`, `hero_id`), team `net_worth`, `objectives_mask_team0/1`, `match_mode`, `spectators`. No per-player stats. Cached by Cloudflare: `cache-control: public, max-age=120, stale-while-revalidate=120`, so it can be up to about 4 minutes stale. |
+| `/v1/matches/live/urls` | 42 to 44 entries of `match_id`, `broadcast_url`, `lobby_id`, `updated_at`. Only 5 to 13 were also in `/active`: the list holds every match someone spectated in the last hour, including matches outside the Watch tab. Same 120 s cache. A match spectated by `match_id` appears here afterwards. |
+| `/v1/matches/demo/schema` | 1001 tables (934 entity, 67 event) with columns and Arrow types. `cache-control: max-age=86400`. |
+
+No `ratelimit-*` or `x-ratelimit-*` header was returned on any `200` response, for these
+endpoints or the SSE stream. Rate-limit headers appear only on `429`.
+
+### Query language and stream format
+
+- The SQL engine is Apache DataFusion. Column names are case sensitive: mixed-case names must
+  be double-quoted (`"m_iTeamNum"`), or the stream returns an `error` event naming the column.
+- An invalid query still gets HTTP `200`; the failure is an `event: error` with
+  `{"status": 400, "error": "..."}`, then `event: end`.
+- Event types: `message` (one result row as JSON; `null` columns are left out), `status`
+  (`{"message": "Broadcast relay not ready yet (attempt N ...), retrying..."}` while a freshly
+  spectated relay starts), `error`, `end`. The server also sends `: ping` comment lines.
+- Entity tables emit one row per entity per tick, changed or not. `CCitadelPlayerController`
+  gave 14 rows per tick (12 heroes, plus 2 spectator controllers with `hero_id` 0 and
+  `team` 1), about 900 rows per second. A 180 s capture of the query below was 104 MB of JSON.
+- A server-side filter `WHERE tick % 64 = 0` returned no rows at all, so downsample on the client.
+- Event tables emit one row per event.
+
+### Fields verified in the live stream
+
+From `CCitadelPlayerController` (prefix `m_PlayerDataGlobal__m_`), present on 100% of hero rows:
+
+| Need | Column | Live? |
+|---|---|---|
+| Creep Score (CS) | `iLastHits` | Yes, increments in real time |
+| Denies | `iDenies` | Yes |
+| Net worth (souls) | `iGoldNetWorth`; unspent souls `iGold` | Yes |
+| KDA | `iPlayerKills`, `iDeaths`, `iPlayerAssists` | Yes |
+| Level, damage | `iLevel`, `iHeroDamage`, `iObjectiveDamage`, `bAlive` | Yes |
+| Hero, team, player | `nHeroID`, `m_iTeamNum` (2 and 3), `m_steamID` (SteamID64) | Yes |
+| Current items | `vecUpgrades`: a list of 8-byte hex strings; the first 4 bytes, little-endian, are the item id from `/v1/assets/items` (103 of 103 decoded to shop items) | Yes |
+| Soul breakdown | `iCreepGold`, `iCreepGoldNeutral` (neutral or jungle souls), `iCreepGoldDeny`, and the other `iCreepGold*` columns | **No: always 0 in every live capture** |
+
+Event tables that streamed rows live: `ItemPurchaseNotificationEvent` (`userid`, `ability_id`
+= item id, `sell`, `quickbuy`), `HeroKilledEvent` (pawn entity indexes, assisters,
+`killfeed_gold`), `BossKilledEvent` (`objective_team`, `entity_killed_class`, `gametime`,
+`bosses_remaining`), and `CurrencyChangedEvent` (`userid`, `currency_type`,
+`currency_source`, `delta`, `new_value`). `ItemAcquiredEvent` and `ObjectiveMaskEvent` gave no
+rows in two to three minutes of mid-game play. Game clock state comes from
+`CCitadelGameRulesProxy`: `m_pGameRules__m_flGameStartTime`, `m_nTotalPausedTicks`,
+`m_bGamePaused` and `m_iMidbossKillCount`.
+
+### Timing
+
+- **Tick rate: 64.** `BossKilledEvent.gametime` equals `tick / 64` exactly. The in-game clock
+  is `(tick - m_nTotalPausedTicks) / 64 - m_flGameStartTime`. `m_flGameStartTime` was 59 to
+  71 s, which is the pre-game time on the server clock.
+- **Cadence: one fragment every 3.0 s.** The broadcast arrives as 192-tick (3.0 s) fragments,
+  median 2.99 s apart. Each fragment lands in a 20 to 60 ms burst (192 ticks × 14 rows = 2688
+  rows). Events arrive in the same fragments.
+- **Backlog on connect:** the first burst carries the last 1728 ticks (27 s) at once. There is
+  no earlier history: the stream starts near the live edge, not at the start of the match.
+- **Time to first row:** about 1 s through a `broadcast_url` or for a match spectated in the
+  last hour. A fresh `match_id` spectate took 55 to 58 s, sending 21 to 25 `status` events
+  first.
+- **Spectator delay:** at the newest tick, wall time minus (`start_time` + `tick / 64`) was
+  33.9 s and 35.6 s in two steady-state captures, and 54.7 s right after a fresh spectate.
+  This assumes `/active`'s `start_time` is server time 0. If it is the in-game 0:00 instead,
+  add `m_flGameStartTime` (about 60 s), for 95 to 105 s. Either way the delay is well under the
+  2 to 3 minutes assumed before M1-2. Confirm it against the in-game clock during the M4-12
+  manual test.
+- **Stream lifetime:** streams ran their full 75 to 180 s in four captures. In one capture the
+  server closed all four streams at once after 121 s (`incomplete chunked read`), so clients
+  must reconnect. With more than three concurrent streams, the fourth and fifth opened only
+  after about 15 s.
+
+### Spectating by `match_id`
+
+| Case | Result |
+|---|---|
+| Watch-tab match (in `/active`, not in `/live/urls`) | First request: HTTP `504` after 8 s. The next three queries got `200`, 21 `status` events, then rows after 57 s. Afterwards the match was listed in `/live/urls`. |
+| Match in `/live/urls`, not in `/active` | Rows after 0.8 s (already spectated, so cached). It was newer than every `/active` id, so its absence there may be the 120 s cache, not the Watch tab. |
+| **Match in neither list** (id 155779284, inside the `/active` id range but not in it) | `200`, 25 `status` events, then rows after 57.6 s: a real 12-player match at game time 17:20. **A non-Watch-tab match works by `match_id`.** |
+| Finished or invalid match (`/v1/matches/{id}/live/url`) | HTTP `500` `{"error": "... Failed to spectate match: \"k_eNotInGame\""}` in 3 s. |
+
+Not tested: a private lobby, and how far below the Watch tab's rank range spectating still
+works. The test match was simply a live match the Watch tab did not list.
+
+### Rate limits observed (no API key)
+
+- After three `match_id` captures and one `/live/url` call within about six minutes, the next
+  spectate returned HTTP `429` with body
+  `{"status":429,"error":{"type":"IP","quota":{"limit":6,"period":3600},"requests":6,"remaining":0,"next_request_in":3273}}`
+  and headers `ratelimit-limit: 6`, `ratelimit-period: 3600`, `ratelimit-remaining: 0`,
+  `ratelimit-reset: 3273`, `retry-after: 3273`. `/v1/matches/{id}/live/url` and the live query
+  share this bucket. Further `429`s raised `requests` but did not push back the reset.
+- On the live query, the `429` is a plain HTTP response before any SSE event, so
+  `DeadlockAPIClient.stream()` raises `RateLimitError` with `retry_after` set.
+- While the bucket was empty, a `match_id` spectated in the last hour still streamed
+  (`200`), as documented: cached spectates are free.
+- A `broadcast_url` never counts against the spectate limit.
+- Not hit, as documented by OpenAPI: 20 live queries per minute per IP, 16 concurrent
+  streams per client (the 17th ends the oldest with a `409` error event), and a server-wide
+  `429`. With an API key (not tested): spectating is 10 per 10 minutes and 50 per hour per key.
 
 ## Live-safe feature principle
 
@@ -89,9 +197,9 @@ when events after `t` are added or removed.
 
 | | 0:00 Instant Matchup Mode | Live Broadcast Mode |
 |---|---|---|
-| Works for | Any game | Matches found in `/v1/matches/active`, or any match given by `match_id` (pending M1-2) |
+| Works for | Any game | Matches found in `/v1/matches/active`, or any live match given by `match_id` (verified in M1-2) |
 | Input | The 12 heroes and your hero, loaded or picked by hand | A `match_id` (picked from the active list or entered), then the SSE stream |
-| Delay | None | ~2–3 min spectator delay, shown in the UI |
+| Delay | None | About 35 s, or up to about 105 s (see [findings](#timing)), shown in the UI |
 | Gives | Draft win %, who counters you, best community build, counter-item plan | All of the left, plus the live scoreboard (CS, denies, souls, items), live win % and spike alerts |
 
 `soulledger.service.live` turns both inputs into the same match-state object, so the rest of the
@@ -136,5 +244,6 @@ desktop wrapper (M6) loads the same build and starts the local backend.
 | Lint and format | `ruff`, configured in `pyproject.toml` |
 | Tests | `pytest`, in `tests/` |
 | Bible sync | `scripts/sync_bible.py` (standard library only) |
+| Live API probe | `scripts/probe_live_api.py`: captures a live match to `data/raw/` and prints its timing and field summary |
 | Local checks | `Makefile`: `make check` runs what CI runs |
 | CI | `.github/workflows/pr-check.yml`, `.github/workflows/bible-post-merge.yml` |
