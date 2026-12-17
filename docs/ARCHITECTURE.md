@@ -268,7 +268,9 @@ samples (ADR-003).
   Slot zero and self-kills give no kill credit. Sampled kill and death totals can
   disagree with the event log and never override it.
 - `Stats` records the latest sample time at or before `t`, net worth, creep kills
-  (CS), denies, neutral kills, level and assists. Never interpolate. Before the first
+  (CS), denies, neutral kills, level and assists. The `death_details` arrays have no
+  assister column, so assists update only at periodic samples. Kills and deaths use
+  exact event times. Never interpolate between samples. Before the first
   sample, stats are unknown (`None`). Neutral kills can be unavailable in live play.
 - `TeamState` sums all six net worths, returning `None` until all six have samples.
   Its ordered `destroyed` events use the match-wide arrays once. Structures belong to

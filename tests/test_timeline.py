@@ -60,9 +60,10 @@ def test_draft_and_sample_boundaries(rows):
     assert timeline.state_at(100).players[0].stats == Stats(100, 500, 9, 3, 2, 4, 1)
 
 
-def test_exact_kills_and_uncredited_deaths(rows):
+@pytest.mark.parametrize("killer", [0, 2], ids=["environment", "self-kill"])
+def test_exact_kills_and_uncredited_deaths(rows, killer):
     rows[1]["death_details.game_time_s"] = [51]
-    rows[1]["death_details.killer_player_slot"] = [0]
+    rows[1]["death_details.killer_player_slot"] = [killer]
     timeline = Timeline(rows, item_ids=ITEMS)
     before = timeline.state_at(49)
     assert before.players[0].kills == before.players[6].deaths == 0
@@ -87,6 +88,17 @@ def test_exact_kills_and_uncredited_deaths(rows):
 )
 def test_inventory_excludes_abilities_and_tracks_sales_and_rebuys(rows, t, held):
     assert Timeline(rows, item_ids=ITEMS).state_at(t).players[0].items == held
+
+
+def test_same_second_purchase_and_sale_leaves_no_item(rows):
+    rows[0]["items.sold_time_s"][1] = 25
+    assert Timeline(rows, item_ids=ITEMS).state_at(25).players[0].items == ()
+
+
+def test_unknown_structure_owner_rejected(rows):
+    rows[0]["objectives.team"][0] = "Unexpected"
+    with pytest.raises(KeyError, match="Unexpected"):
+        Timeline(rows, item_ids=ITEMS)
 
 
 def test_objectives_are_once_per_match_and_credited_to_attacker(rows):
@@ -136,6 +148,22 @@ def test_future_changes_cannot_change_snapshot(rows):
     changed[6]["death_details.game_time_s"][1] = 115
     changed[6]["death_details.killer_player_slot"][1] = 3
     altered = Timeline(changed, item_ids=ITEMS)
+    assert altered.state_at(150) != original.state_at(150)
+    assert altered.state_at(70) == original.state_at(70)
+
+
+@pytest.mark.parametrize("operation", ["append", "delete"])
+def test_future_event_count_cannot_change_snapshot(rows, operation):
+    original = Timeline(rows, item_ids=ITEMS)
+    times = rows[6]["death_details.game_time_s"]
+    killers = rows[6]["death_details.killer_player_slot"]
+    if operation == "append":
+        times.append(145)
+        killers.append(3)
+    else:
+        times.pop()
+        killers.pop()
+    altered = Timeline(rows, item_ids=ITEMS)
     assert altered.state_at(150) != original.state_at(150)
     assert altered.state_at(70) == original.state_at(70)
 

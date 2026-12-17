@@ -82,7 +82,7 @@ def _objectives(row: Row) -> dict[str, list[Objective]]:
     destroyed: dict[str, list[Objective]] = {team: [] for team in TEAMS}
     for when, name, owner in _events(row, "objectives"):
         if when:  # Zero denotes a structure still standing.
-            attacker = "Team1" if owner == "Team0" else "Team0"
+            attacker = {"Team0": "Team1", "Team1": "Team0"}[owner]
             destroyed[attacker].append(Objective(when, name))
     for when, killer in _events(row, "mid_boss"):
         if when:
