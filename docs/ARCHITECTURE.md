@@ -246,6 +246,36 @@ when events after `t` are added or removed.
 
 `t = 0` is the draft: rosters only. The same model covers the draft through late game.
 
+### Per-match timeline (M1-5)
+
+Call `timeline.load_match(db, match_id, item_ids=assets.items.by_id.keys())` with an
+open M1-4 DuckDB connection and the M1-3 catalog. The returned `Timeline` works after
+the connection closes. For in-memory rows use `Timeline(rows, item_ids=...)`. Both
+require one complete match with twelve distinct player slots and six players on each
+team. Only the loader uses DuckDB. The live adapter can construct the same immutable
+dataclasses directly.
+
+`state_at(t)` takes non-negative game seconds and returns a `MatchState` with match ID,
+time, slot-ordered players and teams in Team0, Team1 order. Snapshots can be requested
+in any order. They exclude the final result, duration, future sale times and future
+samples (ADR-003).
+
+- `PlayerState` holds hero ID, team, slot, inventory IDs, kills, deaths and optional
+  `Stats`. Inventory includes purchases through `t` and removes sales at `t`. A zero
+  sale time means unsold. The export mixes ability ranks with purchases. Use the
+  full upgrade catalog, including legacy IDs, to filter those ranks out.
+- Each death event counts for its victim and credits its killer by player slot.
+  Slot zero and self-kills give no kill credit. Sampled kill and death totals can
+  disagree with the event log and never override it.
+- `Stats` records the latest sample time at or before `t`, net worth, creep kills
+  (CS), denies, neutral kills, level and assists. Never interpolate. Before the first
+  sample, stats are unknown (`None`). Neutral kills can be unavailable in live play.
+- `TeamState` sums all six net worths, returning `None` until all six have samples.
+  Its ordered `destroyed` events use the match-wide arrays once. Structures belong to
+  the defending team, so the opponent gets credit. Destruction time zero means still
+  standing. Mid Boss credit uses `team_killed` at destruction. The export has no
+  separate claim timestamp, so the snapshot omits `team_claimed`.
+
 ## Dual-mode live companion
 
 | | 0:00 Instant Matchup Mode | Live Broadcast Mode |
@@ -267,6 +297,7 @@ the last known state.
 | Module | Status | Role |
 |---|---|---|
 | `config.py` | Implemented | Loads `.env`. Each setting reads `SOULLEDGER_<name>`, then the legacy `DLWIN_<name>`. `DATA_LAKE_URL` (env `SOULLEDGER_DATA_LAKE_URL`, default `https://data.deadlock-api.com`), `MANIFEST_URL`, `DATA_DIR`, `RAW_DIR`, `PROCESSED_DIR` (env `SOULLEDGER_DATA_DIR`, default `data`), `CACHE_DIR` (`data/cache`), `API_BASE_URL` (env `SOULLEDGER_API_URL`, default `https://api.deadlock-api.com`), `API_KEY` (env `SOULLEDGER_API_KEY`, optional). |
+| `timeline.py` | Implemented (M1-5) | Reconstructs live-safe player and team states from one complete match. |
 | `ingest.py` | Implemented (M1-4) | Saves and describes the manifest and incrementally loads recent `match_player` rows into DuckDB. |
 | `assets.py` | Implemented (M1-3) | Typed hero, item and build tag lookups over the REST client cache. |
 | `api.py` | Implemented (M1-1) | `DeadlockAPIClient`: one `httpx` client for the REST API. `get_json()` caches responses on disk in `CACHE_DIR` (key: base URL, path and the sorted query, including any query string written into the path, never the API key; per-call `ttl_s`, where `None` never expires and `<= 0` skips the cache; JSON `null` is cached too), retries transport errors, 429 and 5xx (honouring `Retry-After`, else exponential backoff, capped by `max_backoff_s`), paces calls with `min_interval_s`, and raises `DeadlockAPIError` / `RateLimitError`. `stream()` opens uncached streaming GETs such as the live SSE query, with no read timeout by default so idle SSE connections stay open. The API key is sent only in the `X-API-KEY` header. Game assets use this client. Analytics wrappers follow in M1-6. |

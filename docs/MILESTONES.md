@@ -87,10 +87,12 @@ and typed, and the live-API findings (CS fields, delay, rate limits) are written
     checkpoints and newest-`created_at` deduplication. `tests/test_ingest.py` uses local Parquet.
     Defaulted to Normal games for training and CS benchmarks. Use `--all-modes` to
     include StreetBrawl and other modes in a separate database.
-- [ ] **M1-5** `data`: Per-match timeline reconstruction
+- [x] **M1-5** `data`: Per-match timeline reconstruction
   - Goal: turn a match's nested arrays (`items.*`, `stats.*`) into an ordered state over game
     time: items, souls, kills, CS and objectives per player and team.
   - Done when: tests on a fixture match check the state at several times `t`.
+  - Notes: Added `soulledger.timeline` to reconstruct inventory, combat, sampled stats and
+    team objectives. `tests/test_timeline.py` checks event boundaries and future leakage.
 - [ ] **M1-6** `data`: Analytics clients for counters, synergy, item WPA and builds
   - Goal: cached, typed access to `/v1/analytics/hero-counter-stats`,
     `/v1/analytics/hero-synergy-stats`, `/v1/analytics/item-wpa-stats` (Experimental),
