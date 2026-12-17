@@ -46,6 +46,7 @@ export default function App() {
         <div className="row mast">
           <div className="brand">
             <svg
+              aria-hidden="true"
               width="42"
               height="42"
               viewBox="0 0 48 48"
@@ -61,7 +62,7 @@ export default function App() {
           </div>
           <Popover.Root>
             <Popover.Trigger className="demo">
-              Demo data <span>ⓘ</span>
+              Demo data <span aria-hidden="true">ⓘ</span>
             </Popover.Trigger>
             <Popover.Portal>
               <Popover.Positioner sideOffset={10}>

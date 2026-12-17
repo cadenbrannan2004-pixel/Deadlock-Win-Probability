@@ -57,7 +57,7 @@ test("copy the selected build ID", async () => {
       <Builds builds={match.builds} />
     </Tooltip.Provider>,
   );
-  fireEvent.click(screen.getAllByText("Copy")[1]);
+  fireEvent.click(screen.getByRole("button", { name: "Copy Build ID 281643" }));
   await screen.findByText("Copied");
   expect(writeText).toHaveBeenCalledWith("281643");
 });
@@ -67,7 +67,7 @@ test("replace a hero and open the selected matchup", async () => {
   const picker = within(await screen.findByRole("dialog"));
   expect(picker.queryByText("Abrams")).toBeNull();
   fireEvent.click(picker.getByText("Pocket"));
-  fireEvent.click(await screen.findByText("View matchup"));
+  fireEvent.click(await screen.findByRole("button", { name: "View matchup" }));
   await screen.findByText("Instant Matchup · Pocket");
   screen.getByText("Scoreboard");
 });
@@ -90,4 +90,29 @@ test("the chosen friendly hero becomes the player perspective", async () => {
   fireEvent.click(option);
   fireEvent.click(screen.getByText("View matchup"));
   await screen.findByText("Instant Matchup · Abrams");
+});
+
+test("CS per minute starts at zero for both teams", () => {
+  render(
+    <Tooltip.Provider>
+      <Scoreboard {...match} seconds={0} />
+    </Tooltip.Provider>,
+  );
+  expect(screen.getAllByText("0.0")).toHaveLength(12);
+});
+test("each probability chart references its own gradient", () => {
+  render(
+    <>
+      <Probability {...match.forecast} />
+      <Probability {...match.forecast} />
+    </>,
+  );
+  const ids = screen.getAllByRole("img").map((chart) => {
+    const id = chart.querySelector("linearGradient")!.id;
+    expect(chart.querySelector("polygon")?.getAttribute("fill")).toBe(
+      `url(#${id})`,
+    );
+    return id;
+  });
+  expect(new Set(ids).size).toBe(2);
 });

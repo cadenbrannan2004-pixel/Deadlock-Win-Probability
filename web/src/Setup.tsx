@@ -138,7 +138,7 @@ export function Setup({ heroes, roster, you, matchId, onStart }: Props) {
               className="primary"
               onClick={() => onStart(picks, mine, null)}
             >
-              View matchup <span>→</span>
+              View matchup <span aria-hidden="true">→</span>
             </Button>
           </div>
         </Tabs.Panel>
@@ -171,7 +171,7 @@ export function Setup({ heroes, roster, you, matchId, onStart }: Props) {
               />
             </label>
             <Button className="primary" type="submit">
-              Load match →
+              Load match <span aria-hidden="true">→</span>
             </Button>
           </form>
         </Tabs.Panel>

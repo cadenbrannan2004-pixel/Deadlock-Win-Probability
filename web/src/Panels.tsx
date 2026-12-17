@@ -1,5 +1,5 @@
 import { Button } from "@base-ui/react/button";
-import { useState } from "react";
+import { useId, useState } from "react";
 import { Art, Inventory, cost } from "./art";
 import type { Match } from "./model";
 
@@ -59,7 +59,9 @@ export function Scoreboard({
                         {you === t * 6 + i && <em>YOU</em>}
                       </th>
                       <td>{p.cs}</td>
-                      <td>{((60 * p.cs) / seconds).toFixed(1)}</td>
+                      <td>
+                        {(seconds > 0 ? (60 * p.cs) / seconds : 0).toFixed(1)}
+                      </td>
                       <td>{p.denies}</td>
                       <td className={delta < 0 ? "down" : "up"}>
                         {delta.toLocaleString("en-US", {
@@ -87,6 +89,7 @@ export function Scoreboard({
 }
 
 export function Probability({ series, factors }: Match["forecast"]) {
+  const gradientId = useId();
   const points = series
     .map((v, i) => (i * 300) / Math.max(1, series.length - 1) + "," + (100 - v))
     .join(" ");
@@ -107,7 +110,7 @@ export function Probability({ series, factors }: Match["forecast"]) {
           }
         >
           <defs>
-            <linearGradient id="fill" x2="0%" y2="100%">
+            <linearGradient id={gradientId} x2="0%" y2="100%">
               <stop stopColor="currentColor" stopOpacity=".35" />
               <stop offset="1" stopColor="currentColor" stopOpacity="0" />
             </linearGradient>
@@ -118,7 +121,10 @@ export function Probability({ series, factors }: Match["forecast"]) {
             strokeDasharray="4 5"
             opacity=".5"
           />
-          <polygon points={"0,100 " + points + " 300,100"} fill="url(#fill)" />
+          <polygon
+            points={"0,100 " + points + " 300,100"}
+            fill={`url(#${gradientId})`}
+          />
           <polyline
             points={points}
             fill="none"
@@ -206,7 +212,11 @@ function Build({ build }: { build: Match["builds"][number] }) {
         <span>
           Build ID <code>{build.id}</code>
         </span>
-        <Button onClick={copy} aria-live="polite">
+        <Button
+          aria-label={`Copy Build ID ${build.id}`}
+          onClick={copy}
+          aria-live="polite"
+        >
           {label}
         </Button>
       </div>
