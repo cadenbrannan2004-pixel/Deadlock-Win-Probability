@@ -79,10 +79,14 @@ and typed, and the live-API findings (CS fields, delay, rate limits) are written
   - Notes: Added `soulledger.assets` and offline tests in `tests/test_assets.py`. Preserved live
     item ids and optional artwork. The items table kept all `upgrade` rows, including 77 legacy
     rows with `shopable=False` in the verified response. M3-1 and M3-2 must filter on `item.shopable`.
-- [ ] **M1-4** `data`: Data lake `match_player` ingest into DuckDB
+- [x] **M1-4** `data`: Data lake `match_player` ingest into DuckDB
   - Goal: pull a `start_time`-bounded slice of `match_player` into local DuckDB, deduplicated
     on (`match_id`, `account_id`).
   - Done when: a command loads N days of matches and a test checks dedupe on a small fixture.
+  - Notes: Added `python -m soulledger.ingest --days N` with manifest pruning, per-file
+    checkpoints and newest-`created_at` deduplication. `tests/test_ingest.py` uses local Parquet.
+    Defaulted to Normal games for training and CS benchmarks. Use `--all-modes` to
+    include StreetBrawl and other modes in a separate database.
 - [ ] **M1-5** `data`: Per-match timeline reconstruction
   - Goal: turn a match's nested arrays (`items.*`, `stats.*`) into an ordered state over game
     time: items, souls, kills, CS and objectives per player and team.
@@ -194,18 +198,22 @@ builds, with the delay labeled.
 - [ ] **M4-6** `ui`: Match setup: Instant Matchup roster picker and live match finder
   - Goal: pick the 12 heroes and your own, or pick a live match from the active list or by `match_id`.
   - Done when: both paths load a match view, with a component test.
+  - Notes: Wire the web app to the FastAPI service here, following the M4-5 scaffold.
 - [ ] **M4-7** `ui`: Dual-team live scoreboard with Creep Score and hidden farm stats
   - Goal: both teams' CS, CS/min, denies, neutral souls, soul difference against your lane
     opponent, KDA, net worth, objectives and items, with the delay shown.
   - Done when: a component test renders a recorded state.
   - Notes: neutral souls are not in the live stream (ADR-004). Leave them out unless they are
     derived from `CurrencyChangedEvent`. The delay label is about 35 s, not 2 to 3 minutes.
+    Guard against missing or disconnected players. `Scoreboard` assumes 12 rows in fixed order.
 - [ ] **M4-8** `ui`: Win probability display with top factors
   - Goal: current win probability, its trend over the match so far, and the top factors.
   - Done when: a component test renders a recorded state.
 - [ ] **M4-9** `ui`: "Who Counters You" panel with power-spike alerts
   - Goal: ranked threats with reasons, and alerts when a threat spikes.
   - Done when: a component test shows an alert from a recorded spike.
+  - Notes: Replace the spike `role="alert"` with a polite live region that announces only
+    new spikes. Announce the Copy button's status in a separate `aria-live` span.
 - [ ] **M4-10** `ui`: Counter-item and next-item panel
   - Goal: recommended items with slot, soul cost, reason tag and `+Win%`.
   - Done when: a component test renders a recorded recommendation.
@@ -278,3 +286,5 @@ and, if packaged, one executable starts the backend and the web app.
 - [ ] **M6-5** `infra`: Desktop executable build
   - Goal: one executable that starts the local backend and opens the web app.
   - Done when: a CI or `make` target builds it, and the run steps are in the README.
+  - Notes: Import the fallback SVG as a module. The absolute `/fallback.svg` path breaks
+    under `file://`.

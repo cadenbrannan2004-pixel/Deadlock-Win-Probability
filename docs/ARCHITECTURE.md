@@ -36,12 +36,47 @@ Module names are relative to the `soulledger` package (`src/soulledger/`).
 
 ### Deadlock Data Lake (`data.deadlock-api.com`)
 
-Bulk history for training. A DuckLake catalog (`v1/manifest.json`) over parquet files. The main
-table is `match_player`: one row per player per match, 164 columns, including nested arrays
-flattened to parallel columns (`items.item_id`, `items.game_time_s`, `stats.*`) that carry the
-per-player state over time. Large: always filter on `match_id` or `start_time` so DuckDB can
-skip files. `match_player` can hold duplicate rows from incremental export; dedupe on
-(`match_id`, `account_id`) by newest `created_at`.
+The [public dumps](https://deadlock-api.com/data-dumps) publish a DuckLake catalog
+and a [file manifest](https://data.deadlock-api.com/v1/manifest.json). Run
+`python -m soulledger.ingest` for the manifest summary or append `--days N` to load
+the last N × 86,400 seconds through the inclusive `match_player.watermark_hi` (UTC).
+This is an export cutoff. Matches can still arrive late.
+
+Base files are partitioned by match ID. Use their inclusive `min_start_time` and
+`max_start_time` to skip unrelated files. Residual and delta files can mix partitions.
+Their `lo` and `hi` bound `created_at`. A match must have started by creation, so
+`hi` can rule out old files, while `lo` cannot rule out late reports. DuckDB reads
+the remaining Parquet URLs with projection and an exact half-open `start_time` filter.
+Ingest refuses a window that would select every remote file.
+
+The CLI defaults to `game_mode = 'Normal'` in `data/processed/matches-normal.duckdb`.
+StreetBrawl has different rules and accounted for 19.4% of player rows in a one-day
+sample (manifest 2352). Mixing those games into training or CS benchmarks would skew
+the results. Use `--all-modes` for the separate `data/processed/matches.duckdb` export.
+Keep one mode selection per database when calling `ingest()` directly.
+
+Each file commits its rows and the covered interval in `loaded_files` together.
+If the stored column list differs from the projection, delete the affected database
+and reload it so every file supplies the same timeline fields.
+The URL identifies an immutable export file. A repeat
+skips covered intervals. A wider window can revisit partially loaded files. Ingest
+retains earlier history. The `match_player` unique key is (`match_id`, `account_id`).
+A window function picks the newest `created_at` within each file and only newer versions
+replace stored rows. Quote dotted names in SQL, for example `"items.item_id"`.
+
+| Purpose | Retained columns |
+|---|---|
+| Match and export | `match_id`, `start_time`, `created_at`, `duration_s`, `game_mode`, `match_mode`, `game_mode_version`, `winning_team`, `match_outcome` |
+| Roster and context | `account_id`, `team`, `player_slot`, `hero_id`, `assigned_lane`, `average_badge_team0`, `average_badge_team1`, `abandon_match_time_s` |
+| Item arrays | `items.item_id`, `items.game_time_s`, `items.sold_time_s`, `items.flags`, `items.imbued_ability_id` |
+| Death events | `death_details.game_time_s`, `death_details.killer_player_slot` |
+| Creep stat arrays | `stats.neutral_kills`, `stats.gold_lane_creep`, `stats.gold_neutral_creep` |
+| Stat arrays | `stats.time_stamp_s`, `stats.net_worth`, `stats.kills`, `stats.deaths`, `stats.assists`, `stats.creep_kills`, `stats.denies`, `stats.level`, `stats.player_damage`, `stats.boss_damage` |
+| Objective arrays | `objectives.destroyed_time_s`, `objectives.team_objective`, `objectives.team`, `mid_boss.destroyed_time_s`, `mid_boss.team_killed`, `mid_boss.team_claimed` |
+
+Use death events for exact kill and death times between periodic stat samples.
+Keep labels and final-match fields out of live features. Reconstruct state only from
+events and stat samples observable by the prediction time (ADR-003).
 
 ### Deadlock REST and Live API (`https://api.deadlock-api.com`)
 
@@ -232,7 +267,7 @@ the last known state.
 | Module | Status | Role |
 |---|---|---|
 | `config.py` | Implemented | Loads `.env`. Each setting reads `SOULLEDGER_<name>`, then the legacy `DLWIN_<name>`. `DATA_LAKE_URL` (env `SOULLEDGER_DATA_LAKE_URL`, default `https://data.deadlock-api.com`), `MANIFEST_URL`, `DATA_DIR`, `RAW_DIR`, `PROCESSED_DIR` (env `SOULLEDGER_DATA_DIR`, default `data`), `CACHE_DIR` (`data/cache`), `API_BASE_URL` (env `SOULLEDGER_API_URL`, default `https://api.deadlock-api.com`), `API_KEY` (env `SOULLEDGER_API_KEY`, optional). |
-| `ingest.py` | Partly implemented | Today: `fetch_manifest()` saves the data lake manifest to `data/raw/manifest.json`; `describe()` prints it (`python -m soulledger.ingest`). Planned (M1): pull `match_player` slices into DuckDB. |
+| `ingest.py` | Implemented (M1-4) | Saves and describes the manifest and incrementally loads recent `match_player` rows into DuckDB. |
 | `assets.py` | Implemented (M1-3) | Typed hero, item and build tag lookups over the REST client cache. |
 | `api.py` | Implemented (M1-1) | `DeadlockAPIClient`: one `httpx` client for the REST API. `get_json()` caches responses on disk in `CACHE_DIR` (key: base URL, path and the sorted query, including any query string written into the path, never the API key; per-call `ttl_s`, where `None` never expires and `<= 0` skips the cache; JSON `null` is cached too), retries transport errors, 429 and 5xx (honouring `Retry-After`, else exponential backoff, capped by `max_backoff_s`), paces calls with `min_interval_s`, and raises `DeadlockAPIError` / `RateLimitError`. `stream()` opens uncached streaming GETs such as the live SSE query, with no read timeout by default so idle SSE connections stay open. The API key is sent only in the `X-API-KEY` header. Game assets use this client. Analytics wrappers follow in M1-6. |
 | `features.py` | Stub (M2) | Live-safe `snapshot(match_state, t)`: roster, matchup and synergy priors, economy, items, objectives. |
