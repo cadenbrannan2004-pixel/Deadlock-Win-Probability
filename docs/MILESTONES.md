@@ -46,9 +46,9 @@ API can deliver before anything is built on it.
 Exit criteria: a DuckDB slice of recent matches loads locally, assets and analytics are cached
 and typed, and the live-API findings (CS fields, delay, rate limits) are written up.
 
-- [ ] **M1-1** `data`: Deadlock REST API client with caching and rate limiting (`dlwin.api`)
+- [ ] **M1-1** `data`: Deadlock REST API client with caching and rate limiting (`soulledger.api`)
   - Goal: one `httpx` client for `api.deadlock-api.com` with a disk cache, retry and backoff,
-    and the API base URL in `dlwin.config`.
+    and the API base URL in `soulledger.config`.
   - Done when: tests with recorded responses cover a cache hit, a retry and a 429.
 - [ ] **M1-2** `data`: Live API and SSE feasibility check
   - Goal: know, with numbers, what `/v1/matches/active` and `/v1/matches/demo/live/query`
@@ -145,7 +145,7 @@ live API can follow, Live Broadcast Mode shows the scoreboard, win probability, 
 builds, with the delay labeled.
 
 - [ ] **M4-1** `api`: FastAPI service skeleton
-  - Goal: `dlwin.service.app` with health, heroes and items endpoints, a run command, and
+  - Goal: `soulledger.service.app` with health, heroes and items endpoints, a run command, and
     response models.
   - Done when: endpoint tests pass with FastAPI's test client.
 - [ ] **M4-2** `api`: Matchup endpoints for 0:00 Instant Matchup Mode
@@ -153,7 +153,7 @@ builds, with the delay labeled.
     counter-item plan and the ranked builds.
   - Done when: endpoint tests on a fixture roster pass.
 - [ ] **M4-3** `api`: Live adapter for active matches and the SSE stream
-  - Goal: `dlwin.service.live` follows one match, keeps its match state current, reports the
+  - Goal: `soulledger.service.live` follows one match, keeps its match state current, reports the
     data's delay, and falls back to Instant Matchup Mode if the match is lost.
   - Done when: a test replays a recorded SSE capture from M1-2 into the expected states.
 - [ ] **M4-4** `api`: Live state endpoint

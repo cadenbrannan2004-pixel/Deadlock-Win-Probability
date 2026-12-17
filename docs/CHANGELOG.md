@@ -22,6 +22,9 @@ Do not edit between the markers.
   live-safe feature principle, the dual-mode live companion, and every module's status.
 - Defined Milestones 1 to 6 in `docs/MILESTONES.md` with 40 cards.
 - Added ADR-003: Live-Safe Shared Core and Dual-Mode Live Companion.
+- Renamed the project to **SoulLedger** and the Python package from `dlwin` to `soulledger`
+  (`src/soulledger/`). Settings now read `SOULLEDGER_DATA_LAKE_URL` and `SOULLEDGER_DATA_DIR`,
+  with the old `DLWIN_*` names as a fallback.
 
 ### Milestone 0: Project Foundation & Living Bible
 

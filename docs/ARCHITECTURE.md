@@ -6,25 +6,27 @@ stubs. Why it is shaped this way: [ADR-003](DECISIONS.md#adr-003-live-safe-share
 
 ## End to end
 
+Module names are relative to the `soulledger` package (`src/soulledger/`).
+
 ```
  Deadlock Data Lake ─────────────┐        Deadlock REST + Live API ───────────────┐
  data.deadlock-api.com           │        api.deadlock-api.com                    │
  (DuckLake, match_player parquet)│        (assets, builds, analytics, live)       │
                                  ▼                                                ▼
-                        dlwin.ingest ──▶ data/raw, data/processed (DuckDB)   dlwin.api clients
+                              ingest ──▶ data/raw, data/processed (DuckDB)   api clients
                                  │                                                │
                                  ▼                                                │
-                 dlwin.features (live-safe snapshots at time t) ◀─────────────────┤
+                 features (live-safe snapshots at time t) ◀───────────────────────┤
                     │                    │                                        │
                     ▼                    ▼                                        │
-       dlwin.train_win_model     dlwin.explain (SHAP, threats)                    │
+       train_win_model           explain (SHAP, threats)                          │
           └──▶ models/                   │                                        │
                     └──────────┬─────────┘                                        │
                                ▼                                                  │
-                      dlwin.recommender (counter items, community builds) ◀──────┘
+                      recommender (counter items, community builds) ◀─────────────┘
                                │
                                ▼
-        dlwin.service.app (FastAPI) ◀── dlwin.service.live (active matches + SSE)
+                     service.app (FastAPI) ◀── service.live (active matches + SSE)
                                │
                                ▼
                     web/ (browser app)  ──▶ optional Tauri/Electron wrapper
@@ -92,19 +94,19 @@ when events after `t` are added or removed.
 | Delay | None | ~2–3 min spectator delay, shown in the UI |
 | Gives | Draft win %, who counters you, best community build, counter-item plan | All of the left, plus the live scoreboard (CS, denies, souls, items), live win % and spike alerts |
 
-`dlwin.service.live` turns both inputs into the same match-state object, so the rest of the
+`soulledger.service.live` turns both inputs into the same match-state object, so the rest of the
 pipeline does not know which mode it is in. The UI labels the data's delay. If the stream
 fails or hits its rate limit, the app falls back to Instant Matchup Mode with
 the last known state.
 
 ## Modules
 
-### Backend (`src/dlwin/`)
+### Backend (`src/soulledger/`)
 
 | Module | Status | Role |
 |---|---|---|
-| `config.py` | Implemented | Loads `.env`. `DATA_LAKE_URL` (env `DLWIN_DATA_LAKE_URL`, default `https://data.deadlock-api.com`), `MANIFEST_URL`, `DATA_DIR`, `RAW_DIR`, `PROCESSED_DIR` (env `DLWIN_DATA_DIR`, default `data`). API base URL to be added in M1. |
-| `ingest.py` | Partly implemented | Today: `fetch_manifest()` saves the data lake manifest to `data/raw/manifest.json`; `describe()` prints it (`python -m dlwin.ingest`). Planned (M1): pull `match_player` slices into DuckDB and cache game assets. |
+| `config.py` | Implemented | Loads `.env`. Each setting reads `SOULLEDGER_<name>`, then the legacy `DLWIN_<name>`. `DATA_LAKE_URL` (env `SOULLEDGER_DATA_LAKE_URL`, default `https://data.deadlock-api.com`), `MANIFEST_URL`, `DATA_DIR`, `RAW_DIR`, `PROCESSED_DIR` (env `SOULLEDGER_DATA_DIR`, default `data`). API base URL to be added in M1. |
+| `ingest.py` | Partly implemented | Today: `fetch_manifest()` saves the data lake manifest to `data/raw/manifest.json`; `describe()` prints it (`python -m soulledger.ingest`). Planned (M1): pull `match_player` slices into DuckDB and cache game assets. |
 | `api.py` | Planned (M1) | Typed clients for the REST endpoints and the live SSE stream, with caching and rate limiting. |
 | `features.py` | Stub (M2) | Live-safe `snapshot(match_state, t)`: roster, matchup and synergy priors, economy, items, objectives. |
 | `train_win_model.py` | Stub (M2) | Trains and calibrates the win probability model; writes artifacts to `models/`. |
@@ -115,7 +117,7 @@ the last known state.
 
 ### Frontend (`web/`)
 
-Empty today. Planned in M4: React and TypeScript, talking only to `dlwin.service.app`. Pages
+Empty today. Planned in M4: React and TypeScript, talking only to `soulledger.service.app`. Pages
 follow the product sections: Live Companion (M4), Post-Match (M5), Playground (M6). The
 desktop wrapper (M6) loads the same build and starts the local backend.
 

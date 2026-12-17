@@ -2,7 +2,7 @@ import json
 
 import httpx
 
-from dlwin import config
+from soulledger import config
 
 
 def fetch_manifest() -> dict:

@@ -115,7 +115,7 @@ executable later.
 - **Verify the live API first.** Card M1-2 measures what the live endpoints really return
   (CS and other hidden stats, delay, rate limits, and whether a non-Watch-tab `match_id` works) before Milestone 4 depends on them.
 - **Browser first.** The UI lives in `web/` and talks to the backend only through
-  `dlwin.service.app`'s HTTP API. A Tauri or Electron wrapper (Milestone 6) can then package
+  `soulledger.service.app`'s HTTP API. A Tauri or Electron wrapper (Milestone 6) can then package
   both without changing either.
 
 ### Consequences

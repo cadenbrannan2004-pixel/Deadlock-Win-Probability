@@ -1,6 +1,6 @@
-# dlwin
+# SoulLedger
 
-Win probability and build advisor for Deadlock, built on match data from the
+Live companion, win probability and build advisor for Deadlock (Python package `soulledger`), built on match data from the
 [Deadlock API](https://deadlock-api.com) data lake.
 
 **Start with [docs/BIBLE.md](docs/BIBLE.md).** It covers the vision, architecture, milestones,
@@ -21,7 +21,8 @@ python3 -m venv .venv
 make check        # lint, format check, tests, Bible sync check (what CI runs)
 make format       # auto-fix formatting and lint issues
 make sync-bible   # regenerate the live status in docs/BIBLE.md
-.venv/bin/python -m dlwin.ingest   # download and summarize the data lake manifest
+.venv/bin/python -m soulledger.ingest   # download and summarize the data lake manifest
 ```
 
-Settings can go in a `.env` file at the repo root: `DLWIN_DATA_LAKE_URL`, `DLWIN_DATA_DIR`.
+Settings can go in a `.env` file at the repo root: `SOULLEDGER_DATA_LAKE_URL`, `SOULLEDGER_DATA_DIR`.
+The old `DLWIN_*` names still work as a fallback.
