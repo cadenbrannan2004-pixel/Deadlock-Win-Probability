@@ -72,10 +72,11 @@ and typed, and the live-API findings (CS fields, delay, rate limits) are written
     Watch tab works by `match_id` (first row after about 57 s). No API key: 6 spectates per hour
     per IP, then `429` with `retry-after`; `broadcast_url` and spectates from the last hour are
     free. Keyed limits not tested.
-- [ ] **M1-3** `data`: Game assets loader (heroes, items, build tags)
+- [x] **M1-3** `data`: Game assets loader (heroes, items, build tags)
   - Goal: typed, cached hero and item tables with item slot, cost and tier, from
-    `/v1/assets/heroes`, `/v1/assets/items` and `/v1/assets/build-tags`.
-  - Done when: a lookup by id and by name works offline from the cache, with tests.
+    `/v1/assets/heroes`, `/v1/assets/items` and `/v1/assets/build-tags` on `https://api.deadlock-api.com`.
+  - Done when: lookups by id and case-insensitive name work offline from the cache, with tests.
+  - Notes: Keep upgrade ids unchanged for live matches. Include hero portraits, icons and item images when available.
 - [ ] **M1-4** `data`: Data lake `match_player` ingest into DuckDB
   - Goal: pull a `start_time`-bounded slice of `match_player` into local DuckDB, deduplicated
     on (`match_id`, `account_id`).
