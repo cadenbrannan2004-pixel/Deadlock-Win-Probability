@@ -20,6 +20,7 @@ Required for every AI agent working in this repo. Follow these steps in order.
      PR Checker.
 3. **Set up** with Python 3.11 or newer:
    `python3 -m venv .venv && .venv/bin/pip install -e '.[dev]'`
+   Use the Node version in `.nvmrc` and run `npm ci --prefix web` for web checks.
 4. **Keep the Bible current in every PR:**
    - Update the narrative docs the change affects: `docs/ARCHITECTURE.md`, tick cards in
      `docs/MILESTONES.md`, add an ADR to `docs/DECISIONS.md` for any significant decision, and
@@ -40,5 +41,5 @@ dependency, and add tests in `tests/` for new logic.
 **Frontend:** UI primitives come from Base UI (`@base-ui/react`). No other component library,
 and no hand-rolled dialogs, menus, popovers, selects or tooltips. Read the component's docs in
 `web/node_modules/@base-ui/react/docs/` before using it (fallback: https://base-ui.com/llms.txt).
-Base UI is unstyled: style it with the project's own CSS and tokens. It is installed with the
-`web/` scaffold in card M4-5.
+Base UI is unstyled: style it with the project's own CSS and tokens. M1-7 installed it with
+the M4-5 scaffold.

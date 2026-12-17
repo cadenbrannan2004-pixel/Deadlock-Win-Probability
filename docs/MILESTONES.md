@@ -92,6 +92,11 @@ and typed, and the live-API findings (CS fields, delay, rate limits) are written
     `/v1/analytics/hero-synergy-stats`, `/v1/analytics/item-wpa-stats` (Experimental),
     `/v1/builds` and `/v1/analytics/hero-build-stats` (with `hero_ids`).
   - Done when: each returns typed rows from recorded responses in tests.
+- [x] **M1-7** `ui`: Mock-data UI shell
+  - Goal: bring the M4-5 scaffold forward so the owner can try the Live Companion locally.
+  - Done when: roster selection and match ID entry open all five panels with fixture data,
+    real artwork and offline component tests in `make check` and CI.
+  - Notes: M4 will replace the fixtures with service data.
 
 ## Milestone 2: Win Probability, Threat & Explainability Engine
 
@@ -181,11 +186,11 @@ builds, with the delay labeled.
   - Goal: push the live match state, win probability, threats, alerts and items to the browser
     (SSE or WebSocket).
   - Done when: an endpoint test streams a recorded match.
-- [ ] **M4-5** `ui`: React and TypeScript web app scaffold
-  - Goal: a React and TypeScript app in `web/` (provisional default: Vite; confirm in an ADR) that talks to the service, with lint and
+- [x] **M4-5** `ui`: React and TypeScript web app scaffold
+  - Goal: a React and TypeScript app in `web/` built with Vite, with lint and
     tests wired into `make check` and CI.
   - Done when: `make check` builds and tests `web/`.
-  - Notes: Install `@base-ui/react` with the scaffold for all UI primitives (ADR-005).
+  - Notes: Completed by M1-7 with Base UI (ADR-005, ADR-006). Service integration stays in M4.
 - [ ] **M4-6** `ui`: Match setup: Instant Matchup roster picker and live match finder
   - Goal: pick the 12 heroes and your own, or pick a live match from the active list or by `match_id`.
   - Done when: both paths load a match view, with a component test.

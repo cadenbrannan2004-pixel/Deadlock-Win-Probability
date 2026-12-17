@@ -162,23 +162,24 @@ hand. CI fails if it is stale.
 | `tests/test_assets.py` | 9 |
 | `tests/test_config.py` | 4 |
 | `tests/test_probe_live_api.py` | 13 |
+| `tests/test_snapshot_assets.py` | 1 |
 | `tests/test_sync_bible.py` | 24 |
 
-79 tests in 5 files.
+80 tests in 6 files.
 
 ### Milestone progress (`docs/MILESTONES.md`)
 
 | Milestone | Cards done | Status |
 | --- | ---: | --- |
 | Milestone 0: Project Foundation & Living Bible | 7/7 | complete |
-| Milestone 1: Data Layer, Game Assets & Deadlock API Clients | 3/6 | in progress |
+| Milestone 1: Data Layer, Game Assets & Deadlock API Clients | 4/7 | in progress |
 | Milestone 2: Win Probability, Threat & Explainability Engine | 0/7 | planned |
 | Milestone 3: Counter-Item & Community Build Recommender | 0/4 | planned |
-| Milestone 4: Section 1 MVP — Live In-Game Companion Web App | 0/12 | planned |
+| Milestone 4: Section 1 MVP — Live In-Game Companion Web App | 1/12 | in progress |
 | Milestone 5: Section 2 — Post-Match Companion | 0/6 | planned |
 | Milestone 6: Section 3 — Build Playground & Desktop Packaging | 0/5 | planned |
 
-10/47 cards complete across 7 milestones.
+12/48 cards complete across 7 milestones.
 
 ### Architecture decisions (`docs/DECISIONS.md`)
 
@@ -189,6 +190,7 @@ hand. CI fails if it is stale.
 | ADR-003 | Live-Safe Shared Core and Dual-Mode Live Companion | Accepted |
 | ADR-004 | Live Broadcast Mode Data Contract | Accepted |
 | ADR-005 | Base UI for frontend primitives and fixed agent chats | Accepted |
+| ADR-006 | Web stack | Accepted |
 
-5 ADRs recorded.
+6 ADRs recorded.
 <!-- AUTO-SYNC:END -->
