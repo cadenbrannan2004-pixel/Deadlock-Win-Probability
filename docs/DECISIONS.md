@@ -85,3 +85,48 @@ Agents need accurate, current context to work well. Hand-written status docs go 
   bot's commit to `main` would make every open PR's Bible conflict.
 - The post-merge job pushes to `main`. If `main` gets branch protection that blocks
   `github-actions[bot]`, the job needs a token or a ruleset bypass.
+
+## ADR-003: Live-Safe Shared Core and Dual-Mode Live Companion
+
+**Status:** Accepted
+**Date:** 2026-12-16
+
+### Context
+
+The product has three sections, live companion, post-match review and build playground, and
+all three need the same answers: win probability, threats, items and builds for a match state
+at some game time. The live data has hard limits. `/v1/matches/active` discovers only the
+top ~200 Watch-tab matches, and most of the owner's own games will not be in that list. The
+`/v1/matches/demo/live/query` SSE stream can take a `match_id` directly (the server spectates
+the lobby), but it is tightly rate-limited (6 requests per hour per IP without an API key, 10
+per 10 minutes and 50 per hour with one), and all live data lags the real game by Valve's
+~2–3 minute spectator delay. The owner wants a browser app first and maybe a desktop
+executable later.
+
+### Decision
+
+- **Live-safe features.** One function builds features for game time `t` from information
+  observable at or before `t` only. Training, live play, post-match review and the playground
+  all use it. A test checks that later events never change a snapshot.
+- **Two live modes.** **0:00 Instant Matchup Mode** needs only the 12 heroes and your hero,
+  so it works for every game with no delay. **Live Broadcast Mode** adds live state from the
+  SSE stream for a match found in the active list or given by `match_id`, shows the delay, and falls back
+  to Instant Matchup Mode when it is not. Both feed the same match-state object.
+- **Verify the live API first.** Card M1-2 measures what the live endpoints really return
+  (CS and other hidden stats, delay, rate limits, and whether a non-Watch-tab `match_id` works) before Milestone 4 depends on them.
+- **Browser first.** The UI lives in `web/` and talks to the backend only through
+  `dlwin.service.app`'s HTTP API. A Tauri or Electron wrapper (Milestone 6) can then package
+  both without changing either.
+
+### Consequences
+
+- A model that scores well offline cannot be using the future, so offline scores predict live
+  quality.
+- Live-safe rules exclude some strong signals, such as final stats, so offline accuracy is
+  lower than a leaky model would show. That is intended.
+- The companion is useful in every game through Instant Matchup Mode, even when live data is
+  missing.
+- Live Broadcast Mode depends on a third-party API's limits and Valve's delay. If M1-2 shows
+  the hidden stats are not available, the M4 scoreboard cards change, recorded in a new ADR.
+- The service API is the only contract with the front end, so endpoints need stable,
+  typed responses.

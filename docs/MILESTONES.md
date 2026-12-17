@@ -38,7 +38,212 @@ same locally and in CI, and docs that keep themselves current.
 - [x] **M0-6** `infra`: Post-merge workflow that records merged PRs and re-syncs the Bible
 - [x] **M0-7** `docs`: PR template and README
 
-## Milestone 1: To be defined
+## Milestone 1: Data Layer, Game Assets & Deadlock API Clients
 
-> **Placeholder.** Defined with the owner once the product vision is written down in
-> [BIBLE.md](BIBLE.md#project-overview-and-vision). Add cards here using the template above.
+Get reliable, cached access to every data source the product needs, and prove what the live
+API can deliver before anything is built on it.
+
+Exit criteria: a DuckDB slice of recent matches loads locally, assets and analytics are cached
+and typed, and the live-API findings (CS fields, delay, rate limits) are written up.
+
+- [ ] **M1-1** `data`: Deadlock REST API client with caching and rate limiting (`dlwin.api`)
+  - Goal: one `httpx` client for `api.deadlock-api.com` with a disk cache, retry and backoff,
+    and the API base URL in `dlwin.config`.
+  - Done when: tests with recorded responses cover a cache hit, a retry and a 429.
+- [ ] **M1-2** `data`: Live API and SSE feasibility check
+  - Goal: know, with numbers, what `/v1/matches/active` and `/v1/matches/demo/live/query`
+    give: whether per-player CS, denies, souls and items are present, the real delay, update
+    rate, and rate limits with and without an API key. Test whether passing a `match_id` that
+    is not in the Watch tab directly to the live query works for Live Broadcast Mode.
+  - Done when: a script captures a live session to `data/raw/` and a findings section is added
+    to ARCHITECTURE.md. Any gap that changes M4 gets an ADR.
+- [ ] **M1-3** `data`: Game assets loader (heroes, items, build tags)
+  - Goal: typed, cached hero and item tables with item slot, cost and tier, from
+    `/v1/assets/heroes`, `/v1/assets/items` and `/v1/assets/build-tags`.
+  - Done when: a lookup by id and by name works offline from the cache, with tests.
+- [ ] **M1-4** `data`: Data lake `match_player` ingest into DuckDB
+  - Goal: pull a `start_time`-bounded slice of `match_player` into local DuckDB, deduplicated
+    on (`match_id`, `account_id`).
+  - Done when: a command loads N days of matches and a test checks dedupe on a small fixture.
+- [ ] **M1-5** `data`: Per-match timeline reconstruction
+  - Goal: turn a match's nested arrays (`items.*`, `stats.*`) into an ordered state over game
+    time: items, souls, kills, CS and objectives per player and team.
+  - Done when: tests on a fixture match check the state at several times `t`.
+- [ ] **M1-6** `data`: Analytics clients for counters, synergy, item WPA and builds
+  - Goal: cached, typed access to `/v1/analytics/hero-counter-stats`,
+    `/v1/analytics/hero-synergy-stats`, `/v1/analytics/item-wpa-stats` (Experimental),
+    `/v1/builds` and `/v1/analytics/hero-build-stats` (with `hero_ids`).
+  - Done when: each returns typed rows from recorded responses in tests.
+
+## Milestone 2: Win Probability, Threat & Explainability Engine
+
+A calibrated win probability for any moment from the draft to the end of a match, with the
+reasons behind it and the enemy threats to your hero.
+
+Exit criteria: the model beats a draft-only baseline on held-out matches, is calibrated at
+every game phase, and every prediction comes with its top factors and a threat ranking.
+
+- [ ] **M2-1** `ml`: Live-safe snapshot features at time `t`
+  - Goal: `features.snapshot(match_state, t)` from rosters, matchup and synergy priors,
+    economy, items and objectives, using only information up to `t`.
+  - Done when: a leakage test shows a snapshot is unchanged when events after `t` change.
+- [ ] **M2-2** `ml`: Training dataset builder
+  - Goal: snapshots at fixed intervals (`t = 0` draft, then every minute) for many matches,
+    split by match and by patch so no match is in two splits.
+  - Done when: a command writes the dataset to `data/processed/` with a split test.
+- [ ] **M2-3** `ml`: Draft-only baseline model at `t = 0`
+  - Goal: win probability from the 12 heroes alone, the benchmark every later model must beat.
+  - Done when: log loss and Brier score on the held-out split are recorded in the PR.
+- [ ] **M2-4** `ml`: Calibrated time-series win probability model
+  - Goal: one model (provisional default: gradient-boosted trees; confirm the model family
+    and library in an ADR) over all snapshots from draft to late game,
+    then calibrated; saved to `models/`.
+  - Done when: it beats the baseline, and calibration plots per game phase are in the PR.
+- [ ] **M2-5** `ml`: SHAP explanations per prediction
+  - Goal: `explain.top_factors(snapshot)` returns the features that move win probability most,
+    in plain words.
+  - Done when: tests check the output shape and that factors plus the base
+    value sum to the model output in the chosen SHAP space (before calibration).
+- [ ] **M2-6** `ml`: "Who Counters You" threat ranker
+  - Goal: rank enemy heroes by threat to a given hero from counter stats and their live
+    economy and items, with a one-line reason each.
+  - Done when: tests on fixed states check the order and reasons.
+- [ ] **M2-7** `ml`: Enemy power-spike detector
+  - Goal: flag when a top threat completes a major item or pulls ahead in souls.
+  - Done when: tests fire on a fixture timeline at the right times and not otherwise.
+
+## Milestone 3: Counter-Item & Community Build Recommender
+
+What to buy now and which community build to follow, against this enemy roster.
+
+Exit criteria: for any state, the engine returns ranked affordable items with reasons and
+`+Win%`, and a ranked list of community builds with Build IDs.
+
+- [ ] **M3-1** `ml`: Item reason tags
+  - Goal: tag each item with what it counters (anti-heal, silence or curse, spirit resist,
+    bullet resist, and so on) from asset data, with manual overrides kept in one file.
+  - Done when: every shop item has tags or is listed as untagged, with a test.
+- [ ] **M3-2** `ml`: Next-item `+Win%` recommender
+  - Goal: for each affordable candidate item, the modeled win probability change of adding it
+    to the current snapshot; returns slot, soul cost, reason tags and `+Win%`.
+  - Done when: tests check affordability, ownership and slot rules, and ordering by `+Win%`.
+- [ ] **M3-3** `ml`: Counter-item plan for 0:00 Instant Matchup Mode
+  - Goal: a short buy order against the enemy roster at draft time, before any live data.
+  - Done when: a fixture roster returns a plan with reasons, under a test.
+- [ ] **M3-4** `ml`: Community build ranker against the enemy roster
+  - Goal: score builds from `/v1/builds` and `/v1/analytics/hero-build-stats` for your hero by win rate,
+    popularity and fit against the enemy roster's threat tags; return the in-game Build ID,
+    fit score, rationale, ability order and item path.
+  - Done when: tests on recorded builds check the ranking and that Build IDs pass through.
+
+## Milestone 4: Section 1 MVP — Live In-Game Companion Web App
+
+The first usable version: the live companion in the browser, in both live modes.
+
+Exit criteria: in a real game, Instant Matchup Mode works from hero select, and for a match the
+live API can follow, Live Broadcast Mode shows the scoreboard, win probability, threats, items and
+builds, with the delay labeled.
+
+- [ ] **M4-1** `api`: FastAPI service skeleton
+  - Goal: `dlwin.service.app` with health, heroes and items endpoints, a run command, and
+    response models.
+  - Done when: endpoint tests pass with FastAPI's test client.
+- [ ] **M4-2** `api`: Matchup endpoints for 0:00 Instant Matchup Mode
+  - Goal: given 12 heroes and your hero, return win probability, factors, threats, the
+    counter-item plan and the ranked builds.
+  - Done when: endpoint tests on a fixture roster pass.
+- [ ] **M4-3** `api`: Live adapter for active matches and the SSE stream
+  - Goal: `dlwin.service.live` follows one match, keeps its match state current, reports the
+    data's delay, and falls back to Instant Matchup Mode if the match is lost.
+  - Done when: a test replays a recorded SSE capture from M1-2 into the expected states.
+- [ ] **M4-4** `api`: Live state endpoint
+  - Goal: push the live match state, win probability, threats, alerts and items to the browser
+    (SSE or WebSocket).
+  - Done when: an endpoint test streams a recorded match.
+- [ ] **M4-5** `ui`: React and TypeScript web app scaffold
+  - Goal: a React and TypeScript app in `web/` (provisional default: Vite; confirm in an ADR) that talks to the service, with lint and
+    tests wired into `make check` and CI.
+  - Done when: `make check` builds and tests `web/`.
+- [ ] **M4-6** `ui`: Match setup: Instant Matchup roster picker and live match finder
+  - Goal: pick the 12 heroes and your own, or pick a live match from the active list or by `match_id`.
+  - Done when: both paths load a match view, with a component test.
+- [ ] **M4-7** `ui`: Dual-team live scoreboard with Creep Score and hidden farm stats
+  - Goal: both teams' CS, CS/min, denies, neutral souls, soul difference against your lane
+    opponent, KDA, net worth, objectives and items, with the delay shown.
+  - Done when: a component test renders a recorded state.
+- [ ] **M4-8** `ui`: Win probability display with top factors
+  - Goal: current win probability, its trend over the match so far, and the top factors.
+  - Done when: a component test renders a recorded state.
+- [ ] **M4-9** `ui`: "Who Counters You" panel with power-spike alerts
+  - Goal: ranked threats with reasons, and alerts when a threat spikes.
+  - Done when: a component test shows an alert from a recorded spike.
+- [ ] **M4-10** `ui`: Counter-item and next-item panel
+  - Goal: recommended items with slot, soul cost, reason tag and `+Win%`.
+  - Done when: a component test renders a recorded recommendation.
+- [ ] **M4-11** `ui`: Community build panel with Build ID
+  - Goal: the best-fitting builds with in-game Build ID (copyable), fit score and rationale,
+    ability order and item path.
+  - Done when: a component test renders a recorded ranking.
+- [ ] **M4-12** `feature`: End-to-end live companion check
+  - Goal: one command runs service and web app; a documented manual test in a real game for
+    both modes.
+  - Done when: the run and the test steps are in the README, with screenshots in the PR.
+
+## Milestone 5: Section 2 — Post-Match Companion
+
+Review a finished match: how win probability moved, who moved it, and what to buy and farm
+differently.
+
+Exit criteria: any match ID or recent match of a Steam account gives a timeline, turning
+points, WPA per player, and a build and CS review.
+
+- [ ] **M5-1** `api`: Match and Steam account lookup
+  - Goal: fetch a finished match by ID (`/v1/matches/{match_id}/metadata`), or a Steam
+    account's recent matches (`/v1/players/{account_id}/match-history`), into match state.
+  - Done when: endpoint tests on recorded responses pass.
+- [ ] **M5-2** `ml`: Win probability timeline and turning points
+  - Goal: win probability over the whole match, and the biggest swings tied to their events
+    (Mid-Boss, Walkers, teamfights).
+  - Done when: tests on a fixture match find the expected turning points.
+- [ ] **M5-3** `ml`: Win Probability Added per player
+  - Goal: attribute win probability changes to players from their kills, deaths, objectives
+    and farm.
+  - Done when: tests check that player WPA plus a team residual bucket (changes no player
+    caused, such as passive income) sums to the team's total win probability change.
+- [ ] **M5-4** `ml`: Build and item timing review
+  - Goal: compare what you bought, and when, with what the recommender would have picked at
+    each point.
+  - Done when: tests on a fixture match return the expected differences.
+- [ ] **M5-5** `ml`: CS and economy benchmarks by rank bracket
+  - Goal: CS/min and souls by minute for each hero and rank bracket from the data lake, and
+    your match against them.
+  - Done when: benchmark tables build from a slice, with a test.
+- [ ] **M5-6** `ui`: Post-match page
+  - Goal: the timeline chart, turning points, WPA table, build review and CS comparison.
+  - Done when: a component test renders a recorded match, and screenshots are in the PR.
+
+## Milestone 6: Section 3 — Build Playground & Desktop Packaging
+
+A sandbox for matchups and builds, and an optional desktop app.
+
+Exit criteria: the playground updates win probability and threats as you change the state,
+and, if packaged, one executable starts the backend and the web app.
+
+- [ ] **M6-1** `api`: Playground evaluate endpoint
+  - Goal: take a hand-made state (rosters, game minute, soul budget, items) and return win
+    probability, factors, threats and items, through the same live-safe snapshot.
+  - Done when: endpoint tests on fixture states pass.
+- [ ] **M6-2** `ui`: Matchup and build sandbox
+  - Goal: pick both rosters, set minute and souls, add and swap items, and see results update
+    as you go.
+  - Done when: a component test changes an item and sees the result change.
+- [ ] **M6-3** `ui`: Import and edit community builds in the playground
+  - Goal: load a build by Build ID or from the ranked list, edit it, and compare it to the
+    original.
+  - Done when: a component test loads, edits and compares a recorded build.
+- [ ] **M6-4** `infra`: Choose the desktop wrapper (Tauri or Electron)
+  - Goal: a small spike of each, then an ADR with the choice.
+  - Done when: the ADR is accepted.
+- [ ] **M6-5** `infra`: Desktop executable build
+  - Goal: one executable that starts the local backend and opens the web app.
+  - Done when: a CI or `make` target builds it, and the run steps are in the README.

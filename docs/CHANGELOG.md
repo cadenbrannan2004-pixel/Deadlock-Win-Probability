@@ -13,6 +13,16 @@ Do not edit between the markers.
 
 ## Unreleased
 
+### Product vision and roadmap
+
+- Wrote the product vision in `docs/BIBLE.md`: one live-safe core and a browser web app for
+  three sections (Live In-Game Companion first, Post-Match Companion, Build Playground with
+  optional desktop packaging).
+- Rewrote `docs/ARCHITECTURE.md` with the data sources (Data Lake and REST and Live API), the
+  live-safe feature principle, the dual-mode live companion, and every module's status.
+- Defined Milestones 1 to 6 in `docs/MILESTONES.md` with 40 cards.
+- Added ADR-003: Live-Safe Shared Core and Dual-Mode Live Companion.
+
 ### Milestone 0: Project Foundation & Living Bible
 
 - Added the context hub in `docs/`: `BIBLE.md`, `ARCHITECTURE.md`, `MILESTONES.md`,
