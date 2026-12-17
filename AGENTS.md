@@ -6,14 +6,18 @@ Required for every AI agent working in this repo. Follow these steps in order.
    conventions and the live status, and links to everything else. Then read the card you were
    given in [docs/MILESTONES.md](docs/MILESTONES.md).
 2. **Know your role** ([ADR-001](docs/DECISIONS.md#adr-001-multi-agent-orchestration-and-review-pipeline)):
-   - Implementation agent (Claude Opus 5.5): build on your own branch or worktree. Never push
-     to `main` and never open a PR until the review agent has reviewed the branch.
-   - Review agent (Gemini 4 Neon): review the branch before the PR. Report findings; do not
-     rewrite the work.
-   - Orchestrator: plan, track, and offer three options on major decisions. Write no code.
-     Launch each implementation and review agent as a standalone top-level thread starting at
-     `medium` reasoning (`effort: "medium"` / `thought_level: "medium"`), so the owner can see
-     it in the sidebar and adjust its reasoning level or skills.
+   Reuse one Orchestrator chat and exactly three persistent worker chats for every task.
+   Never create new chats per task.
+   - **Orchestrator** plans, tracks progress and offers three options on major decisions.
+     Write no code.
+   - **Builder** (Claude Opus 5.5 by default, with session changes at the owner's discretion)
+     builds on a branch or worktree. Never push to `main`. Open a PR only after the Code Reviewer
+     has reviewed the branch.
+     The Builder must always use a different model from the Code Reviewer.
+   - **Code Reviewer** (Gemini 4 Neon) reviews the branch before any PR opens. Report
+     findings and leave fixes to the Builder.
+   - **PR Reviewer** (Claude Opus 5.5) reviews the opened PR alongside the automated
+     PR Checker.
 3. **Set up** with Python 3.11 or newer:
    `python3 -m venv .venv && .venv/bin/pip install -e '.[dev]'`
 4. **Keep the Bible current in every PR:**
@@ -32,3 +36,9 @@ Required for every AI agent working in this repo. Follow these steps in order.
 
 Code style: ruff decides formatting and import order. Use the standard library before adding a
 dependency, and add tests in `tests/` for new logic.
+
+**Frontend:** UI primitives come from Base UI (`@base-ui/react`). No other component library,
+and no hand-rolled dialogs, menus, popovers, selects or tooltips. Read the component's docs in
+`web/node_modules/@base-ui/react/docs/` before using it (fallback: https://base-ui.com/llms.txt).
+Base UI is unstyled: style it with the project's own CSS and tokens. It is installed with the
+`web/` scaffold in card M4-5.

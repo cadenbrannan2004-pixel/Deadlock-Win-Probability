@@ -83,14 +83,19 @@ Mode for games the API can see, in the browser.
 This is a personal project: there are no deadlines, only milestones and cards worked in order.
 Every change goes through the same pipeline (see [ADR-001](DECISIONS.md#adr-001-multi-agent-orchestration-and-review-pipeline)).
 
-1. **Orchestrator** (planning chat). Plans and tracks progress. On a major decision it
-   offers three options and the owner picks one. It does not write code.
-2. **Implementation agent** (Claude Opus 5.5). Builds the chosen card on its own branch or
-   worktree, updates the docs, and runs `make check` until it passes.
-3. **Review agent** (Gemini 4 Neon). Reviews the branch *before* a PR is opened. Findings are
-   fixed on the branch.
-4. **PR Checker** (GitHub Actions, `.github/workflows/pr-check.yml`). Runs lint, formatting,
-   tests, the Bible sync check, and the Bible update gate. `make check` runs the same steps locally.
+Reuse one Orchestrator chat and exactly three persistent worker chats for all tasks.
+Never create a new chat per task.
+
+1. The **Orchestrator** plans and tracks progress, offers three options for major decisions
+   and leaves the choice to the owner. It writes no code.
+2. The **Builder** implements the card on a branch or worktree, updates the docs and runs
+   `make check` until it passes. The owner can switch from Claude Opus 5.5 for a session.
+   The Builder must always use a different model from the Code Reviewer.
+3. The **Code Reviewer** (Gemini 4 Neon) reviews the branch before any PR opens. The Builder
+   fixes findings on the branch.
+4. The **PR Reviewer** (Claude Opus 5.5) reviews the opened PR alongside the automated
+   **PR Checker** (`.github/workflows/pr-check.yml`), which checks lint, formatting,
+   tests, Bible sync and the Bible update gate.
 5. **Post-merge sync** (`.github/workflows/bible-post-merge.yml`). Records the merged PR in
    [CHANGELOG.md](CHANGELOG.md), re-syncs this file, and commits to `main` as `github-actions[bot]`.
 
@@ -181,6 +186,7 @@ hand. CI fails if it is stale.
 | ADR-002 | Automated Living Bible and CI Sync | Accepted |
 | ADR-003 | Live-Safe Shared Core and Dual-Mode Live Companion | Accepted |
 | ADR-004 | Live Broadcast Mode Data Contract | Accepted |
+| ADR-005 | Base UI for frontend primitives and fixed agent chats | Accepted |
 
-4 ADRs recorded.
+5 ADRs recorded.
 <!-- AUTO-SYNC:END -->

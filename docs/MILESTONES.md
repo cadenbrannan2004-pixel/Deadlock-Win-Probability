@@ -182,6 +182,7 @@ builds, with the delay labeled.
   - Goal: a React and TypeScript app in `web/` (provisional default: Vite; confirm in an ADR) that talks to the service, with lint and
     tests wired into `make check` and CI.
   - Done when: `make check` builds and tests `web/`.
+  - Notes: Install `@base-ui/react` with the scaffold for all UI primitives (ADR-005).
 - [ ] **M4-6** `ui`: Match setup: Instant Matchup roster picker and live match finder
   - Goal: pick the 12 heroes and your own, or pick a live match from the active list or by `match_id`.
   - Done when: both paths load a match view, with a component test.

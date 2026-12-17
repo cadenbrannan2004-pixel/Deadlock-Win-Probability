@@ -37,18 +37,22 @@ memory, and one agent reviewing its own work misses its own blind spots.
 
 ### Decision
 
-Split the work into fixed roles:
+Use one Orchestrator chat and exactly three persistent worker chats. Reuse them for every task.
 
-1. An **orchestrator** chat plans, tracks progress and offers three options on every major
-   decision. It does not write code.
-2. An **implementation agent** (Claude Opus 5.5) builds each card on its own branch or worktree.
-3. A **review agent** (Gemini 4 Neon), a different model, reviews the branch before a PR is opened.
-4. The **PR Checker** (GitHub Actions) runs lint, formatting, tests and the Bible checks.
+1. The **Orchestrator** plans, tracks progress and offers three options on every major
+   decision. It writes no code.
+2. The **Builder** builds each card on a branch or worktree. Claude Opus 5.5 is the default.
+   The owner may change the model for a session.
+   The Builder must always use a different model from the Code Reviewer.
+3. The **Code Reviewer** (Gemini 4 Neon) reviews the branch before any PR opens.
+4. The **PR Reviewer** (Claude Opus 5.5) reviews the opened PR alongside the automated
+   **PR Checker** (GitHub Actions), which runs lint, formatting, tests and the
+   Bible checks.
 5. **Post-merge automation** records the merged PR and re-syncs the Bible.
 
 ### Consequences
 
-- Two different models look at every change before CI does.
+- Separate reviewers examine the branch and the opened PR.
 - Agents must load context from the repo itself, which is why [ADR-002](#adr-002-automated-living-bible-and-ci-sync) exists.
 - More steps per change. This is acceptable: the project has no deadlines.
 - Agents work for the owner, and their work ships under the owner's name only: no
@@ -58,11 +62,8 @@ Split the work into fixed roles:
 
 ### Amendment (2026-12-17, at the owner's request)
 
-The orchestrator launches each implementation agent (Claude Opus 5.5) and review agent
-(Gemini 4 Neon) as a **standalone top-level thread**, not a hidden subagent, starting at
-**`medium` reasoning** (`effort: "medium"` / `thought_level: "medium"`). The owner can then
-see every worker in the sidebar and raise or lower its reasoning level, or add skills, while
-it runs. The roles and the review-before-PR rule are unchanged.
+[ADR-005](#adr-005-base-ui-for-frontend-primitives-and-fixed-agent-chats) replaces the
+per-task thread policy with the persistent chats listed above.
 
 ## ADR-002: Automated Living Bible and CI Sync
 
@@ -199,3 +200,37 @@ Milestone 4 must use the stream:
   streams, per-fragment state, reconnect); M4-7 drops neutral souls unless they are derived
   as above, and labels the delay as about 35 s, not 2 to 3 minutes; M4-12's manual test
   checks the measured delay against the in-game clock.
+
+## ADR-005: Base UI for frontend primitives and fixed agent chats
+
+**Status:** Accepted
+**Date:** 2026-12-17
+
+### Context
+
+The owner wants continuity across tasks and manages skills manually. The React scaffold
+needs a consistent source of interactive components that leaves styling to the project.
+
+### Decision
+
+Keep one Orchestrator chat and reuse exactly three worker chats for every task. The
+Orchestrator plans and tracks work without writing code. The Builder implements each
+change using Claude Opus 5.5 by default. The owner can switch the Builder's model for
+a session. The Code Reviewer (Gemini 4 Neon) reviews the branch before a PR opens.
+The Builder and Code Reviewer must always use different models. The PR Reviewer
+(Claude Opus 5.5) reviews the opened PR alongside the automated PR Checker.
+
+Install `@base-ui/react` with the M4-5 scaffold. Use Base UI exclusively for UI primitives
+and style them with project CSS and tokens.
+
+### Rejected options
+
+- Creating a new thread per task would discard each worker's ongoing conversation.
+- Adding gstack or mattpocock-skills to the repository would duplicate the owner's manual
+  skill management. The owner wants no repository-level skill setup.
+
+### Consequences
+
+Workers keep their conversation history across tasks and still read the current repo docs.
+Frontend work uses Base UI's documented behavior for dialogs, menus, popovers, selects and
+tooltips. The project supplies all visual styling.
