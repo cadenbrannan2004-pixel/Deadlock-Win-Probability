@@ -29,6 +29,9 @@ Do not edit between the markers.
 
 ### Milestone 1: Data Layer, Game Assets & Deadlock API Clients
 
+- M1-6: added cached, typed hero counter, synergy, item WPA and community build clients.
+  Added offline recordings and filter tests. Documented sample freshness, assists and
+  the pending Rejuvenator decision on M2-1. Milestone 1 is complete.
 - M1-5: added `Timeline.state_at(t)` for twelve-player match replay. Snapshots combine
   exact purchases, sales, kills, deaths and objective events with the last observed stats.
   Tests check that changes after the snapshot time cannot affect it.

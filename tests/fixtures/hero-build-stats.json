@@ -1,0 +1,20 @@
+[
+  {
+    "hero_id": 2,
+    "hero_build_id": 722319,
+    "bucket": 0,
+    "wins": 79364,
+    "losses": 59068,
+    "matches": 138432,
+    "players": 46850
+  },
+  {
+    "hero_id": 1,
+    "hero_build_id": 256053,
+    "bucket": 0,
+    "wins": 63429,
+    "losses": 62256,
+    "matches": 125685,
+    "players": 42603
+  }
+]

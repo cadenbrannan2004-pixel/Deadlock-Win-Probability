@@ -120,6 +120,45 @@ still be followed by passing its `match_id` to the live query, which M1-2 verifi
 delay, cadence, fields and rate limits are in [Live API and SSE findings](#live-api-and-sse-findings-m1-2);
 the resulting rules for Live Broadcast Mode are [ADR-004](DECISIONS.md#adr-004-live-broadcast-mode-data-contract).
 
+### Analytics and community builds (M1-6)
+
+`soulledger.analytics` returns frozen dataclasses. All five functions use the supplied
+`DeadlockAPIClient` disk cache. The default TTL is one hour. Use `ttl_s=None` to retain
+an exact query indefinitely or `ttl_s=0` to bypass the cache. The following behavior
+was checked against the [OpenAPI specification](https://api.deadlock-api.com/openapi.json)
+and live responses on 2026-12-17. Trimmed recordings are in `tests/fixtures/`.
+
+- **Window and rank.** The four stats functions take `Filters`. The default starts at
+  midnight UTC 14 days before today and runs through now. This keeps cache keys stable
+  within a day and limits patch drift, but can span a balance update. Pass explicit
+  `min_unix_timestamp` and `max_unix_timestamp` in seconds for a fixed patch window.
+  With only a maximum the lookback anchors to that date. For training, use only prior
+  periods fully closed before the target match, accounting for endpoint rounding.
+  All ranks are included by default. `min_average_badge` and `max_average_badge` bound
+  both teams' average ranks (tier followed by subtier, API range 0–116).
+- **Roster priors.** `hero_counter_stats`, `hero_synergy_stats` and `hero_build_stats`
+  default to `game_mode="normal"` as in M1-4 and `min_matches=20`. Use the counts to
+  assess uncertainty. Both pair endpoints default to same-lane pairs upstream. We send
+  `same_lane_filter=False` for whole rosters. Counter wins belong to `hero_id` against
+  `enemy_hero_id`. Synergy wins belong to the unordered pair `hero_id1`, `hero_id2`.
+- **Experimental item WPA.** `item_wpa_stats` returns percentage points, interval bounds,
+  grade and purchase counts. Only Normal games contribute upstream. Use `min_purchases`
+  (default 20). Optional `hero_ids` pool purchases across those heroes. Badge filters
+  use whole tiers and exclude unranked matches. Dates cover whole UTC days including
+  the end date, up to 62 days. HTTP 404/410 returns `None` so callers can omit this
+  signal if the route disappears. An empty list means no results. Other errors propagate.
+- **Build performance.** `hero_build_stats(client, hero_ids=[1, 2])` sends a single
+  comma-separated list. The API rounds times to hours and limits multi-hero queries
+  to 31 days. Stats describe the build selected at match start, even if the player
+  switched later. Join on `hero_id` and the in-game `hero_build_id`.
+- **Build catalog.** `builds` takes singular `hero_id` or `build_id` and pages with
+  `start` and `limit`. It requests latest versions by weekly favorites. Both weekly and
+  total favorites can be null. Author is an account ID. Catalog timestamps refer to
+  build edits or publication, so match filters do not apply. Ability order preserves
+  repeated IDs in `ability_order.currency_changes`. The item path preserves ordered
+  `mod_categories`, including optional groups. Their `mods[].ability_id` values are
+  item IDs. These are recommendations, not a record of actual purchases.
+
 ## Live API and SSE findings (M1-2)
 
 Measured on 2026-12-17 from five live captures by `scripts/probe_live_api.py` (no API key
@@ -302,7 +341,8 @@ the last known state.
 | `timeline.py` | Implemented (M1-5) | Reconstructs live-safe player and team states from one complete match. |
 | `ingest.py` | Implemented (M1-4) | Saves and describes the manifest and incrementally loads recent `match_player` rows into DuckDB. |
 | `assets.py` | Implemented (M1-3) | Typed hero, item and build tag lookups over the REST client cache. |
-| `api.py` | Implemented (M1-1) | `DeadlockAPIClient`: one `httpx` client for the REST API. `get_json()` caches responses on disk in `CACHE_DIR` (key: base URL, path and the sorted query, including any query string written into the path, never the API key; per-call `ttl_s`, where `None` never expires and `<= 0` skips the cache; JSON `null` is cached too), retries transport errors, 429 and 5xx (honouring `Retry-After`, else exponential backoff, capped by `max_backoff_s`), paces calls with `min_interval_s`, and raises `DeadlockAPIError` / `RateLimitError`. `stream()` opens uncached streaming GETs such as the live SSE query, with no read timeout by default so idle SSE connections stay open. The API key is sent only in the `X-API-KEY` header. Game assets use this client. Analytics wrappers follow in M1-6. |
+| `api.py` | Implemented (M1-1) | `DeadlockAPIClient`: one `httpx` client for the REST API. `get_json()` caches responses on disk in `CACHE_DIR` (key: base URL, path and the sorted query, including any query string written into the path, never the API key; per-call `ttl_s`, where `None` never expires and `<= 0` skips the cache; JSON `null` is cached too), retries transport errors, 429 and 5xx (honouring `Retry-After`, else exponential backoff, capped by `max_backoff_s`), paces calls with `min_interval_s`, and raises `DeadlockAPIError` / `RateLimitError`. `stream()` opens uncached streaming GETs such as the live SSE query, with no read timeout by default so idle SSE connections stay open. The API key is sent only in the `X-API-KEY` header. Game assets and analytics share this client. |
+| `analytics.py` | Implemented (M1-6) | Cached hero counters, synergy, experimental item WPA, community builds and build statistics. |
 | `features.py` | Stub (M2) | Live-safe `snapshot(match_state, t)`: roster, matchup and synergy priors, economy, items, objectives. |
 | `train_win_model.py` | Stub (M2) | Trains and calibrates the win probability model; writes artifacts to `models/`. |
 | `explain.py` | Stub (M2) | SHAP explanations of a prediction and the "Who Counters You" threat ranker. |
