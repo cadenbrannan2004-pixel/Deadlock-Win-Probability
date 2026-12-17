@@ -50,11 +50,15 @@ missing responses. Subsequent loads use the disk cache indefinitely, including o
 Pass a positive `ttl_s` when online to refresh entries older than that many seconds.
 Each table supports integer lookup (`assets.heroes.by_id[1]`) and case-insensitive
 display names (`assets.items.by_name("silencer")`). Unknown keys raise `KeyError`.
+Each table's `values()` returns all rows sorted by name. Roster pickers should filter
+on `hero.selectable`. Heroes in development remain selectable if the API allows player
+selection and the hero is not disabled.
 
 The items endpoint also contains abilities and hero weapons. The items table keeps all
 `upgrade` rows with their original unsigned live `vecUpgrades` ids, including 77 legacy
 rows with `shopable=False` in the verified response. M3-1 and M3-2 must filter on
 `item.shopable` before recommending purchases.
+Tier 5 costs of 9999 are API placeholders. M2 and M3 must handle them separately in cost sums and comparisons.
 When names collide, prefer a shop item and retain both ids. Hero portraits and small
 icons are separate. Item images prefer shop art and fall back to the generic image.
 Missing artwork yields `None`. Build tags use the API's `label` as their display name.

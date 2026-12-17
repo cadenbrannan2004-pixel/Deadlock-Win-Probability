@@ -14,6 +14,7 @@ class Hero:
     name: str
     image_url: str | None
     icon_url: str | None
+    selectable: bool
 
 
 class Slot(StrEnum):
@@ -54,6 +55,10 @@ class AssetTable(Generic[T]):
             if key not in self._names or (isinstance(row, Item) and row.shopable):
                 self._names[key] = row
 
+    def values(self) -> list[T]:
+        """Return all rows sorted by display name, ignoring case."""
+        return sorted(self.by_id.values(), key=lambda row: row.name.casefold())
+
     def by_name(self, name: str) -> T:
         """Look up a display name, raising KeyError for unknown names."""
         return self._names[name.casefold()]
@@ -73,6 +78,7 @@ def _hero(row: dict[str, Any]) -> Hero:
         row["name"],
         images.get("icon_hero_card_webp") or images.get("icon_hero_card"),
         images.get("icon_image_small_webp") or images.get("icon_image_small"),
+        selectable=bool(row.get("player_selectable")) and not row.get("disabled"),
     )
 
 

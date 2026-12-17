@@ -26,7 +26,8 @@ Do not edit between the markers.
 ### Milestone 1: Data Layer, Game Assets & Deadlock API Clients
 
 - M1-3: added cached hero, item and build tag tables with offline lookups by id and
-  case-insensitive name. Includes hero and item artwork URLs, item slots, soul costs,
+  case-insensitive name. Added name-sorted lists and a playable-hero flag.
+  Includes hero and item artwork URLs, item slots, soul costs,
   tiers and shop availability. Live upgrade ids are preserved.
 - M1-2: added `scripts/probe_live_api.py`, which captures a live match from the SSE live query
   to `data/raw/` and summarizes cadence, delay and field presence, with offline tests. Wrote

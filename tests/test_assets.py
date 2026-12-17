@@ -26,7 +26,7 @@ UPGRADE = {
 LEGACY = {**UPGRADE, "id": 4000000000, "shopable": False, "shop_image_webp": None}
 
 
-HERO = {"id": 1, "name": "Infernus"}
+HERO = {"id": 1, "name": "Infernus", "player_selectable": True}
 TAG = {"id": 1052421347, "label": "For New Players"}
 
 
@@ -78,7 +78,7 @@ def test_cache_ttl(client, responses, clock):
 @pytest.mark.parametrize(
     "table,expected",
     [
-        ("heroes", Hero(1, "Infernus", CARD, ICON)),
+        ("heroes", Hero(1, "Infernus", CARD, ICON, True)),
         ("items", Item(1113837674, "Silencer", Slot.WEAPON, 6400, 4, SHOP, True)),
         ("build_tags", BuildTag(1052421347, "For New Players", ICON)),
     ],
@@ -119,7 +119,9 @@ def test_offline_lookups(client, tmp_path, table, expected):
 )
 def test_hero_images(client, responses, extra, portrait, icon):
     responses["/v1/assets/heroes"] = [{**HERO, **extra}]
-    assert load_assets(client).heroes.by_id[1] == Hero(1, "Infernus", portrait, icon)
+    assert load_assets(client).heroes.by_id[1] == Hero(
+        1, "Infernus", portrait, icon, True
+    )
 
 
 @pytest.mark.parametrize("extra", [{}, {"icon": None}])
@@ -179,3 +181,20 @@ def test_live_upgrade_ids(client, monkeypatch):
     items = load_assets(client).items
     ids = item_ids(["6ad0634201000000", "00286bee02000000"])
     assert [items.by_id[key].id for key in ids] == [1113837674, 4000000000]
+
+
+def test_hero_selection(client, responses):
+    responses["/v1/assets/heroes"] = [
+        {"id": 1, "name": "Violet", "player_selectable": True, "in_development": True},
+        {"id": 2, "name": "Disabled", "player_selectable": True, "disabled": True},
+        {"id": 3, "name": "Hidden", "player_selectable": False},
+        {"id": 4, "name": "Unknown"},
+    ]
+    heroes = load_assets(client).heroes
+    assert [hero.name for hero in heroes.values()] == [
+        "Disabled",
+        "Hidden",
+        "Unknown",
+        "Violet",
+    ]
+    assert [hero.name for hero in heroes.values() if hero.selectable] == ["Violet"]
