@@ -43,12 +43,30 @@ per-player state over time. Large: always filter on `match_id` or `start_time` s
 skip files. `match_player` can hold duplicate rows from incremental export; dedupe on
 (`match_id`, `account_id`) by newest `created_at`.
 
-### Deadlock REST and Live API (`api.deadlock-api.com`)
+### Deadlock REST and Live API (`https://api.deadlock-api.com`)
+
+Use `assets.load_assets(client)` with a `DeadlockAPIClient`. The first load fetches any
+missing responses. Subsequent loads use the disk cache indefinitely, including offline.
+Pass a positive `ttl_s` when online to refresh entries older than that many seconds.
+Each table supports integer lookup (`assets.heroes.by_id[1]`) and case-insensitive
+display names (`assets.items.by_name("silencer")`). Unknown keys raise `KeyError`.
+Each table's `values()` returns all rows sorted by name. Roster pickers should filter
+on `hero.selectable`. Heroes in development remain selectable if the API allows player
+selection and the hero is not disabled.
+
+The items endpoint also contains abilities and hero weapons. The items table keeps all
+`upgrade` rows with their original unsigned live `vecUpgrades` ids, including 77 legacy
+rows with `shopable=False` in the verified response. M3-1 and M3-2 must filter on
+`item.shopable` before recommending purchases.
+Tier 5 costs of 9999 are API placeholders. M2 and M3 must handle them separately in cost sums and comparisons.
+When names collide, prefer a shop item and retain both ids. Hero portraits and small
+icons are separate. Item images prefer shop art and fall back to the generic image.
+Missing artwork yields `None`. Build tags use the API's `label` as their display name.
 
 | Endpoint | Used for |
 |---|---|
 | `/v1/assets/heroes` | Hero ids, names, images |
-| `/v1/assets/items` | Item ids, names, slot (Weapon, Vitality, Spirit), cost, tier, effects |
+| `/v1/assets/items` | Item ids, names, slot (Weapon, Vitality, Spirit), cost, tier, shop availability and images |
 | `/v1/assets/build-tags` | Tags on community builds |
 | `/v1/builds` | Community builds, with the in-game Build ID, ability order and item groups |
 | `/v1/analytics/hero-build-stats` | Win rates of builds per hero (optional `hero_ids` query parameter) |
@@ -214,8 +232,9 @@ the last known state.
 | Module | Status | Role |
 |---|---|---|
 | `config.py` | Implemented | Loads `.env`. Each setting reads `SOULLEDGER_<name>`, then the legacy `DLWIN_<name>`. `DATA_LAKE_URL` (env `SOULLEDGER_DATA_LAKE_URL`, default `https://data.deadlock-api.com`), `MANIFEST_URL`, `DATA_DIR`, `RAW_DIR`, `PROCESSED_DIR` (env `SOULLEDGER_DATA_DIR`, default `data`), `CACHE_DIR` (`data/cache`), `API_BASE_URL` (env `SOULLEDGER_API_URL`, default `https://api.deadlock-api.com`), `API_KEY` (env `SOULLEDGER_API_KEY`, optional). |
-| `ingest.py` | Partly implemented | Today: `fetch_manifest()` saves the data lake manifest to `data/raw/manifest.json`; `describe()` prints it (`python -m soulledger.ingest`). Planned (M1): pull `match_player` slices into DuckDB and cache game assets. |
-| `api.py` | Implemented (M1-1) | `DeadlockAPIClient`: one `httpx` client for the REST API. `get_json()` caches responses on disk in `CACHE_DIR` (key: base URL, path and the sorted query, including any query string written into the path, never the API key; per-call `ttl_s`, where `None` never expires and `<= 0` skips the cache; JSON `null` is cached too), retries transport errors, 429 and 5xx (honouring `Retry-After`, else exponential backoff, capped by `max_backoff_s`), paces calls with `min_interval_s`, and raises `DeadlockAPIError` / `RateLimitError`. `stream()` opens uncached streaming GETs such as the live SSE query, with no read timeout by default so idle SSE connections stay open. The API key is sent only in the `X-API-KEY` header. Typed endpoint wrappers come in M1-3 and M1-6. |
+| `ingest.py` | Partly implemented | Today: `fetch_manifest()` saves the data lake manifest to `data/raw/manifest.json`; `describe()` prints it (`python -m soulledger.ingest`). Planned (M1): pull `match_player` slices into DuckDB. |
+| `assets.py` | Implemented (M1-3) | Typed hero, item and build tag lookups over the REST client cache. |
+| `api.py` | Implemented (M1-1) | `DeadlockAPIClient`: one `httpx` client for the REST API. `get_json()` caches responses on disk in `CACHE_DIR` (key: base URL, path and the sorted query, including any query string written into the path, never the API key; per-call `ttl_s`, where `None` never expires and `<= 0` skips the cache; JSON `null` is cached too), retries transport errors, 429 and 5xx (honouring `Retry-After`, else exponential backoff, capped by `max_backoff_s`), paces calls with `min_interval_s`, and raises `DeadlockAPIError` / `RateLimitError`. `stream()` opens uncached streaming GETs such as the live SSE query, with no read timeout by default so idle SSE connections stay open. The API key is sent only in the `X-API-KEY` header. Game assets use this client. Analytics wrappers follow in M1-6. |
 | `features.py` | Stub (M2) | Live-safe `snapshot(match_state, t)`: roster, matchup and synergy priors, economy, items, objectives. |
 | `train_win_model.py` | Stub (M2) | Trains and calibrates the win probability model; writes artifacts to `models/`. |
 | `explain.py` | Stub (M2) | SHAP explanations of a prediction and the "Who Counters You" threat ranker. |

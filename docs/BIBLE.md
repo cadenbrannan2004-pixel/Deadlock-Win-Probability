@@ -141,6 +141,7 @@ hand. CI fails if it is stale.
 | --- | ---: | --- |
 | `src/soulledger/__init__.py` | 0 | stub |
 | `src/soulledger/api.py` | 243 | implemented |
+| `src/soulledger/assets.py` | 87 | implemented |
 | `src/soulledger/config.py` | 16 | implemented |
 | `src/soulledger/explain.py` | 0 | stub |
 | `src/soulledger/features.py` | 0 | stub |
@@ -151,32 +152,33 @@ hand. CI fails if it is stale.
 | `src/soulledger/service/live.py` | 0 | stub |
 | `src/soulledger/train_win_model.py` | 0 | stub |
 
-11 modules: 3 implemented, 8 stub. Lines are non-empty lines.
+12 modules: 4 implemented, 8 stub. Lines are non-empty lines.
 
 ### Test inventory (`tests/`)
 
 | Test file | Tests |
 | --- | ---: |
 | `tests/test_api.py` | 29 |
+| `tests/test_assets.py` | 9 |
 | `tests/test_config.py` | 4 |
 | `tests/test_probe_live_api.py` | 13 |
 | `tests/test_sync_bible.py` | 24 |
 
-70 tests in 4 files.
+79 tests in 5 files.
 
 ### Milestone progress (`docs/MILESTONES.md`)
 
 | Milestone | Cards done | Status |
 | --- | ---: | --- |
 | Milestone 0: Project Foundation & Living Bible | 7/7 | complete |
-| Milestone 1: Data Layer, Game Assets & Deadlock API Clients | 2/6 | in progress |
+| Milestone 1: Data Layer, Game Assets & Deadlock API Clients | 3/6 | in progress |
 | Milestone 2: Win Probability, Threat & Explainability Engine | 0/7 | planned |
 | Milestone 3: Counter-Item & Community Build Recommender | 0/4 | planned |
 | Milestone 4: Section 1 MVP — Live In-Game Companion Web App | 0/12 | planned |
 | Milestone 5: Section 2 — Post-Match Companion | 0/6 | planned |
 | Milestone 6: Section 3 — Build Playground & Desktop Packaging | 0/5 | planned |
 
-9/47 cards complete across 7 milestones.
+10/47 cards complete across 7 milestones.
 
 ### Architecture decisions (`docs/DECISIONS.md`)
 
