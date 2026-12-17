@@ -46,10 +46,15 @@ API can deliver before anything is built on it.
 Exit criteria: a DuckDB slice of recent matches loads locally, assets and analytics are cached
 and typed, and the live-API findings (CS fields, delay, rate limits) are written up.
 
-- [ ] **M1-1** `data`: Deadlock REST API client with caching and rate limiting (`soulledger.api`)
+- [x] **M1-1** `data`: Deadlock REST API client with caching and rate limiting (`soulledger.api`)
   - Goal: one `httpx` client for `api.deadlock-api.com` with a disk cache, retry and backoff,
     and the API base URL in `soulledger.config`.
   - Done when: tests with recorded responses cover a cache hit, a retry and a 429.
+  - Notes: `DeadlockAPIClient.get_json()` caches JSON in `data/cache/` (per-call `ttl_s`,
+    atomic writes, corrupt entries refetched), retries transport errors, 429 and 5xx with
+    `Retry-After` or exponential backoff, and paces calls with `min_interval_s`. `stream()`
+    opens the live SSE query with the same base URL and `X-API-KEY` header. Tests in
+    `tests/test_api.py` run offline on `httpx.MockTransport`.
 - [ ] **M1-2** `data`: Live API and SSE feasibility check
   - Goal: know, with numbers, what `/v1/matches/active` and `/v1/matches/demo/live/query`
     give: whether per-player CS, denies, souls and items are present, the real delay, update

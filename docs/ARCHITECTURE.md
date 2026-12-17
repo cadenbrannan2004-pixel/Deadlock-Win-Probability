@@ -105,9 +105,9 @@ the last known state.
 
 | Module | Status | Role |
 |---|---|---|
-| `config.py` | Implemented | Loads `.env`. Each setting reads `SOULLEDGER_<name>`, then the legacy `DLWIN_<name>`. `DATA_LAKE_URL` (env `SOULLEDGER_DATA_LAKE_URL`, default `https://data.deadlock-api.com`), `MANIFEST_URL`, `DATA_DIR`, `RAW_DIR`, `PROCESSED_DIR` (env `SOULLEDGER_DATA_DIR`, default `data`). API base URL to be added in M1. |
+| `config.py` | Implemented | Loads `.env`. Each setting reads `SOULLEDGER_<name>`, then the legacy `DLWIN_<name>`. `DATA_LAKE_URL` (env `SOULLEDGER_DATA_LAKE_URL`, default `https://data.deadlock-api.com`), `MANIFEST_URL`, `DATA_DIR`, `RAW_DIR`, `PROCESSED_DIR` (env `SOULLEDGER_DATA_DIR`, default `data`), `CACHE_DIR` (`data/cache`), `API_BASE_URL` (env `SOULLEDGER_API_URL`, default `https://api.deadlock-api.com`), `API_KEY` (env `SOULLEDGER_API_KEY`, optional). |
 | `ingest.py` | Partly implemented | Today: `fetch_manifest()` saves the data lake manifest to `data/raw/manifest.json`; `describe()` prints it (`python -m soulledger.ingest`). Planned (M1): pull `match_player` slices into DuckDB and cache game assets. |
-| `api.py` | Planned (M1) | Typed clients for the REST endpoints and the live SSE stream, with caching and rate limiting. |
+| `api.py` | Implemented (M1-1) | `DeadlockAPIClient`: one `httpx` client for the REST API. `get_json()` caches responses on disk in `CACHE_DIR` (key: base URL, path and the sorted query, including any query string written into the path, never the API key; per-call `ttl_s`, where `None` never expires and `<= 0` skips the cache; JSON `null` is cached too), retries transport errors, 429 and 5xx (honouring `Retry-After`, else exponential backoff, capped by `max_backoff_s`), paces calls with `min_interval_s`, and raises `DeadlockAPIError` / `RateLimitError`. `stream()` opens uncached streaming GETs such as the live SSE query, with no read timeout by default so idle SSE connections stay open. The API key is sent only in the `X-API-KEY` header. Typed endpoint wrappers come in M1-3 and M1-6. |
 | `features.py` | Stub (M2) | Live-safe `snapshot(match_state, t)`: roster, matchup and synergy priors, economy, items, objectives. |
 | `train_win_model.py` | Stub (M2) | Trains and calibrates the win probability model; writes artifacts to `models/`. |
 | `explain.py` | Stub (M2) | SHAP explanations of a prediction and the "Who Counters You" threat ranker. |
@@ -125,7 +125,7 @@ desktop wrapper (M6) loads the same build and starts the local backend.
 
 | Folder | Role |
 |---|---|
-| `data/raw/`, `data/processed/` | Local data, git-ignored |
+| `data/raw/`, `data/processed/`, `data/cache/` | Local data and the API response cache, git-ignored |
 | `models/` | Trained model artifacts |
 | `notebooks/` | Exploration; nothing here is imported by the package |
 
