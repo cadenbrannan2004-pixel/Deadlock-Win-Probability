@@ -1,11 +1,12 @@
 """Team-0 features from a point-in-time state and pre-match reference data."""
 
-from collections import Counter
+from collections import Counter, OrderedDict
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
-from functools import lru_cache
 from itertools import combinations, product
+from pathlib import Path
 from statistics import fmean
+from threading import Lock
 from types import MappingProxyType
 
 from soulledger import analytics
@@ -13,8 +14,8 @@ from soulledger.api import DeadlockAPIClient
 from soulledger.assets import Item
 from soulledger.timeline import TEAMS, MatchState, PlayerState
 
-# Pending owner confirmation: the export timestamps the kill but not the claim.
-CREDIT_MID_BOSS_CLAIM_AT_KILL = True
+# Claim time is unknown. Enabling this leaks future information.
+CREDIT_MID_BOSS_CLAIM_AT_KILL = False
 
 Rates = Mapping[tuple[int, int], float]
 Vector = dict[str, int | float | None]
@@ -24,7 +25,6 @@ OBJECTIVES = {
     "BarrackBossLane": "barracks",
     "TitanShieldGenerator": "shrines",
     "Titan": "titans",
-    "Core": "cores",
     "MidBoss": "mid_boss",
 }
 
@@ -37,8 +37,17 @@ class Priors:
     items: Mapping[int, Item]
 
 
-@lru_cache(maxsize=16)
+_rate_cache: OrderedDict[tuple[str, Path, int], tuple[Rates, Rates]] = OrderedDict()
+_cache_lock = Lock()
+
+
 def _rates(client: DeadlockAPIClient, midnight: int) -> tuple[Rates, Rates]:
+    key = (client.base_url, client.cache_dir.resolve(), midnight)
+    with _cache_lock:
+        if key in _rate_cache:
+            _rate_cache.move_to_end(key)
+            return _rate_cache[key]
+
     filters = analytics.Filters(
         min_unix_timestamp=midnight - 14 * analytics.DAY,
         max_unix_timestamp=midnight - 1,
@@ -54,7 +63,12 @@ def _rates(client: DeadlockAPIClient, midnight: int) -> tuple[Rates, Rates]:
         for r in analytics.hero_synergy_stats(client, filters=filters, ttl_s=None)
         if r.matches_played
     }
-    return MappingProxyType(counters), MappingProxyType(synergy)
+    rates = MappingProxyType(counters), MappingProxyType(synergy)
+    with _cache_lock:
+        _rate_cache[key] = rates
+        if len(_rate_cache) > 16:
+            _rate_cache.popitem(last=False)
+    return rates
 
 
 def build_priors(
@@ -80,6 +94,8 @@ def _objective_counts(match_state: MatchState) -> Counter[tuple[str, str]]:
     for team in match_state.teams:
         for event in team.destroyed:
             if event.destroyed_at > match_state.time_s:
+                raise ValueError("Future objective")
+            if event.name == "Core":
                 continue
             credit = team.team
             if event.name == "MidBoss" and CREDIT_MID_BOSS_CLAIM_AT_KILL:
@@ -144,6 +160,7 @@ def snapshot(match_state: MatchState, t: int, priors: Priors) -> Vector:
             out[f"{prefix}sample_age_s_{j}"] = age
             at_sample &= age == 0
 
+        out[prefix + "net_worth"] = teams[TEAMS[i]].net_worth
         sums = _team_totals(side)
         totals.append(sums)
         for name, value in sums.items():

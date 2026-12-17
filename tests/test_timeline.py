@@ -1,6 +1,7 @@
 """A six-a-side match with irregular samples and repeated match-wide arrays."""
 
 from copy import deepcopy
+from datetime import datetime
 
 import duckdb
 import pytest
@@ -162,3 +163,10 @@ def test_reject_misaligned_arrays(rows):
 def test_reject_negative_time(rows):
     with pytest.raises(ValueError, match="non-negative"):
         Timeline(rows, item_ids=ITEMS).state_at(-1)
+
+
+def test_naive_match_start_rejected(rows):
+    for row in rows:
+        row["start_time"] = datetime(2026, 12, 17)
+    with pytest.raises(ValueError, match="timezone-aware"):
+        Timeline(rows, item_ids=ITEMS)

@@ -108,9 +108,11 @@ class Timeline:
 
         self.match_id = roster[0]["match_id"]
         start = roster[0]["start_time"]
-        self.start_time = (
-            int(start.timestamp()) if isinstance(start, datetime) else start
-        )
+        if isinstance(start, datetime):
+            if start.utcoffset() is None:
+                raise ValueError("start_time must be timezone-aware")
+            start = int(start.timestamp())
+        self.start_time = start
         self._objectives = _objectives(roster[0])
         self._roster = [(r["player_slot"], r["team"], r["hero_id"]) for r in roster]
         self._samples: dict[int, list[Stats]] = {}

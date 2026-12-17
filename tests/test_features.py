@@ -37,6 +37,8 @@ def test_snapshot_phases(match_rows, priors):
     assert draft["team0_synergy_rate"] == pytest.approx(0.7)
     assert draft["team1_synergy_rate"] == 0.4
     for col in [
+        "team0_net_worth",
+        "team1_net_worth",
         "net_worth_diff",
         "cs_diff",
         "team0_assists",
@@ -46,6 +48,7 @@ def test_snapshot_phases(match_rows, priors):
         assert draft[col] is None
     assert draft["at_sample"] == draft["team0_item_souls"] == draft["kd_diff"] == 0
     assert mid["time_s"] == 70 and mid["team0_sample_age_s_1"] == 30
+    assert mid["team0_net_worth"] == 621 and mid["team1_net_worth"] == 657
     assert mid["at_sample"] == 0 and mid["net_worth_diff"] == -36
     assert mid["team0_cs"] == 12 and mid["team1_denies"] == 6
     assert mid["team0_guardians"] == 1 and mid["team1_guardians"] == 0
@@ -54,7 +57,7 @@ def test_snapshot_phases(match_rows, priors):
     assert late["at_sample"] == 1 and late["team1_sample_age_s_5"] == 0
     assert late["team0_neutral_kills"] == 36 and late["team1_assists"] == 12
     assert late["team0_tier_5"] == 1 and late["team0_item_souls"] == 800
-    assert late["team1_cores"] == 1 and late["team0_kills"] == 2
+    assert late["team0_kills"] == 2
 
 
 def test_sample_differences_and_missing_data(match_rows, priors):
@@ -76,11 +79,23 @@ def test_mid_boss_credit_switch(match_rows, priors, monkeypatch):
     timeline = Timeline(match_rows, item_ids=priors.items)
     assert snapshot(timeline.state_at(109), 109, priors)["team1_mid_boss"] == 0
     state = timeline.state_at(110)
-    claim = snapshot(state, 110, priors)
-    assert claim["team0_mid_boss"] == 0 and claim["team1_mid_boss"] == 1
-    monkeypatch.setattr(features, "CREDIT_MID_BOSS_CLAIM_AT_KILL", False)
     kill = snapshot(state, 110, priors)
     assert kill["team0_mid_boss"] == 1 and kill["team1_mid_boss"] == 0
+    monkeypatch.setattr(features, "CREDIT_MID_BOSS_CLAIM_AT_KILL", True)
+    claim = snapshot(state, 110, priors)
+    assert claim["team0_mid_boss"] == 0 and claim["team1_mid_boss"] == 1
+
+
+def test_claim_and_core_cannot_reveal_outcome(match_rows, priors):
+    state = Timeline(match_rows, item_ids=priors.items).state_at(150)
+    vector = snapshot(state, 150, priors)
+    assert not any("core" in key for key in vector)
+    for row in match_rows:
+        row["objectives.destroyed_time_s"][0] = 0
+        row["mid_boss.team_claimed"] = ["Team0"]
+    changed = Timeline(match_rows, item_ids=priors.items).state_at(150)
+    assert changed != state
+    assert snapshot(changed, 150, priors) == vector
 
 
 def test_future_events_and_samples_do_not_leak(match_rows, priors):
@@ -144,6 +159,18 @@ def test_prior_builder_uses_completed_days_and_cache(tmp_path, priors):
         assert older.window_end == prior.window_end - 86400
         assert len(requests) == 4
 
+    with DeadlockAPIClient(
+        cache_dir=tmp_path, transport=httpx.MockTransport(replay)
+    ) as other:
+        cached = build_priors(other, 1797531405, priors.items)
+        assert cached.counters is prior.counters
+        assert cached.synergy is prior.synergy
+    with DeadlockAPIClient(
+        cache_dir=tmp_path / "other", transport=httpx.MockTransport(replay)
+    ) as isolated:
+        build_priors(isolated, 1797531405, priors.items)
+    assert len(requests) == 6
+
 
 def test_structure_types_and_future_objective_guard(match_rows, priors):
     from soulledger.timeline import Objective
@@ -155,10 +182,12 @@ def test_structure_types_and_future_objective_guard(match_rows, priors):
         Objective(30, "BarrackBossLane3"),
         Objective(40, "TitanShieldGenerator2"),
         Objective(70, "Titan"),
-        Objective(71, "Core"),
     )
     team = replace(state.teams[0], destroyed=events)
     vector = snapshot(replace(state, teams=(team, state.teams[1])), 70, priors)
     assert vector["team0_walkers"] == 2
     assert vector["team0_barracks"] == vector["team0_shrines"] == 1
-    assert vector["team0_titans"] == 1 and vector["team0_cores"] == 0
+    assert vector["team0_titans"] == 1
+    future = replace(team, destroyed=(*events, Objective(71, "Titan")))
+    with pytest.raises(ValueError, match="Future objective"):
+        snapshot(replace(state, teams=(future, state.teams[1])), 70, priors)

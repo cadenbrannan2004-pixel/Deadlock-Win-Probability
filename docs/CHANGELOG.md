@@ -25,8 +25,8 @@ Do not edit between the markers.
 ### Milestone 2: Win Probability, Threat & Explainability Engine
 
 - M2-1: added 80 Team0 snapshot features, cached historical pair rates and tests for
-  future-event and prior-window leakage. Mid Boss claim credit at kill time is provisional
-  pending owner confirmation. Recorded follow-ups on M2-6, M3-2 and M3-4.
+  future-event and prior-window leakage. Credit Mid Boss kills to the killing team,
+  exclude Core destruction and include both teams' net worth. Recorded follow-ups on M2-6, M3-2 and M3-4.
 
 ### Workflow and frontend
 

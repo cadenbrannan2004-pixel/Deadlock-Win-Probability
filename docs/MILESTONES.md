@@ -121,9 +121,9 @@ every game phase, and every prediction comes with its top factors and a threat r
   - Notes: Training `Stats` samples arrive every 3–5 minutes, while live data refreshes
     every 3 seconds. Added per-player `t − stats.sampled_at` and the `at_sample` flag.
     Assists are sampled and lack exact event times.
-    The Rejuvenator goes to `team_claimed`, which differed from `team_killed` in about
-    13% of rows in the review sample. **Owner confirmation pending** on the provisional
-    `CREDIT_MID_BOSS_CLAIM_AT_KILL = True` default. Flag this in the M2-1 PR.
+    Credit Mid Boss kills to `team_killed`. Note in the M2-1 PR that this overrides the
+    owner's tentative claim-at-kill default because the eventual claim leaks future data.
+    Exclude Core destruction because it reveals the outcome.
 - [ ] **M2-2** `ml`: Training dataset builder
   - Goal: snapshots at fixed intervals (`t = 0` draft, then every minute) for many matches,
     split by match and by patch so no match is in two splits.

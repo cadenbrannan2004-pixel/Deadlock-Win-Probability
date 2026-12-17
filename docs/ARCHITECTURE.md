@@ -316,14 +316,16 @@ samples (ADR-003).
   the defending team, so the opponent gets credit. Destruction time zero means still
   standing. Mid Boss credit uses `team_killed` at destruction. The export has no
   separate claim timestamp. The Mid Boss event carries `team_claimed` as `claimed_by`
-  for the provisional M2-1 feature described below.
+  for replay. Live-safe features ignore this field.
 
 ### Snapshot features (M2-1)
 
 Build reference data once with `features.build_priors(client, state.start_time, assets.items.by_id)`.
 Use a catalog appropriate to the match patch. Pass the result to
 `features.snapshot(timeline.state_at(t), t, priors)`. The snapshot performs no I/O.
-It requires matching game times and rejects future stat samples. The result is an
+The timeline accepts Unix seconds or timezone-aware datetimes for match start.
+Snapshots require matching game times and reject future stat samples and objectives.
+The result is an
 ordered dictionary of 80 numeric or nullable columns. Team indices are 0 and 1.
 Every difference subtracts Team1 from Team0.
 
@@ -333,9 +335,9 @@ Every difference subtracts Team1 from Team0.
 | 12 | Hero IDs by ascending player slot within each team, e.g. `team0_hero_1`. Treat IDs as categorical in M2-4. |
 | 3 | `counter_rate` and one `synergy_rate` per team |
 | 13 | Twelve `sample_age_s` values in roster order and `at_sample`, 1 only when all twelve samples are at `t` |
-| 1 | `net_worth_diff` |
+| 3 | `team0_net_worth`, `team1_net_worth` and `net_worth_diff` |
 | 24 | Each team's CS, denies, neutral kills, level, assists, kills, deaths and `kd` (kills minus deaths), plus eight differences |
-| 14 | Each team's guardians, walkers, barracks, shrines, titans, cores and Mid Boss counts through `t` |
+| 12 | Each team's guardians, walkers, barracks, shrines, titans and Mid Boss counts through `t` |
 | 12 | Each team's held item counts for tiers 1–5 and `item_souls`. Count tier 5 items but exclude their 9999 placeholder from souls. |
 
 Kills and deaths use exact events. Sample age is `t − sampled_at`. Stats such as
@@ -346,17 +348,18 @@ observed event counts start at zero. Unavailable neutral kills remain unknown.
 **Prior cutoff.** The helper uses the 14 complete UTC days before the supplied cutoff's
 date. Both M1-6 requests use the same inclusive last Unix second, Normal games, all
 lanes and at least 20 matches. Cache the two responses on disk indefinitely and reuse
-the computed rates per client and UTC day. The snapshot rejects any window ending
+the computed rates by API base URL, resolved cache directory and UTC day. The snapshot rejects any window ending
 at or after the match start, even for late-game snapshots. Counter rates average
 available Team0-versus-Team1 pairs (up to 36). Synergy averages available unordered
 pairs per team (up to 15). Each pair contributes its own wins divided by games with
 equal weight. No observations yields `None`.
 
-**Mid Boss timing pending owner confirmation.** `CREDIT_MID_BOSS_CLAIM_AT_KILL`
-defaults to true. At destruction, credit the Rejuvenator claimant if known, otherwise
-the killer. The actual claim can happen later. This proxy can reveal the outcome
-between kill and claim, since the export supplies no claim time. Set the switch to
-false to credit only the killing team. No Mid Boss credit appears before destruction.
+**Objective leakage.** `CREDIT_MID_BOSS_CLAIM_AT_KILL` defaults to false. Credit
+the killing team at destruction, the event available live. The Rejuvenator can remain
+contested for 6–15 seconds or longer. The claimant differed from the killer in 9.3%
+of reviewed rows. Crediting the claimant at kill time would reveal a later outcome.
+Core destruction was observed only in the final second or at match end, so it stays
+in the replay and is excluded from the feature vector as an outcome proxy.
 
 ## Dual-mode live companion
 
