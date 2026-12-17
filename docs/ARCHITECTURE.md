@@ -365,12 +365,17 @@ in the replay and is excluded from the feature vector as an outcome proxy.
 
 Run `python -m soulledger.dataset` after Normal ingest. The builder selects matches
 with 12 distinct slots, six players per team, consistent start time, duration over
-60 seconds and a single known winner. Optional `--limit N` takes the newest N
+60 seconds and a single known winner. To reduce bias toward
+short games near export time, require starts at least 90 minutes before the latest
+loaded watermark (`max(loaded_files.hi) - 1`, since ingest stores exclusive bounds).
+This buffer assumes games finish within 90 minutes. Optional `--limit N` takes the newest N
 eligible matches, breaking ties by descending match ID. DuckDB sorts replay rows
-in batches of up to 4,096 matches. Allow temporary disk space for an uncompressed
-CSV while DuckDB writes Zstandard-compressed Parquet.
+in batches of up to 4,096 matches. The builder writes compressed
+Parquet chunks of up to 8,192 snapshots and combines them with DuckDB.
 
 Use one asset catalog per run and M2-1 priors keyed to each match's UTC start day.
+Snapshots reject roster heroes outside the catalog. The JSON sidecar stores the
+ordered `hero_ids` so serving can reproduce the same columns.
 Snapshot at draft and every 60 seconds while `t < duration_s - 60`. This drops the
 entire last minute, including the final sample at match end. The minute grid
 captures events between samples. Sample ages and `at_sample` tell the model how

@@ -25,7 +25,8 @@ Do not edit between the markers.
 ### Milestone 2: Win Probability, Threat & Explainability Engine
 
 - M2-2: added a training Parquet builder with minute snapshots, historical priors,
-  final-minute exclusion and chronological splits recorded in a JSON sidecar.
+  final-minute exclusion and a 90-minute export buffer. The JSON sidecar records
+  chronological split boundaries and the hero catalog for serving.
 - M2-1: added 112 Team0 snapshot features including 44 signed hero indicators, cached historical pair rates and tests for
   future-event and prior-window leakage. Credit Mid Boss kills to the killing team,
   exclude Core destruction and include both teams' net worth. Recorded follow-ups on M2-6, M3-2 and M3-4.

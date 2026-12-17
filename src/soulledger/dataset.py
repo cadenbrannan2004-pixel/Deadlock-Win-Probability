@@ -1,7 +1,6 @@
 """Build chronological Team0 training snapshots from the Normal match database."""
 
 import argparse
-import csv
 import json
 from bisect import bisect_left
 from collections.abc import Iterator, Mapping
@@ -16,9 +15,12 @@ from soulledger.api import DeadlockAPIClient
 from soulledger.assets import GameAssets, load_assets
 from soulledger.features import build_priors, snapshot
 
+MAX_MATCH_SECONDS = 90 * 60
+CHUNK_ROWS = 8192
+
 # Select whole matches before limiting. The label stays in this metadata query.
 _MATCHES = """
-SELECT match_id, min(epoch(start_time))::BIGINT, min(duration_s), min(winning_team) = 'Team0'
+SELECT match_id, floor(min(epoch(start_time)))::BIGINT, min(duration_s), min(winning_team) = 'Team0'
 FROM match_player
 GROUP BY match_id
 HAVING count(*) = 12 AND count(DISTINCT player_slot) = 12
@@ -27,6 +29,7 @@ HAVING count(*) = 12 AND count(DISTINCT player_slot) = 12
    AND count(duration_s) = 12 AND min(duration_s) = max(duration_s) AND min(duration_s) > 60
    AND count(winning_team) = 12 AND min(winning_team) = max(winning_team)
    AND min(winning_team) IN ('Team0', 'Team1')
+   AND max(epoch(start_time)) <= (SELECT max(hi) - 1 FROM loaded_files) - ?
 ORDER BY 2 DESC, match_id DESC LIMIT ?
 """
 
@@ -76,6 +79,17 @@ def _schema(vector: Mapping[str, int | float | None]) -> dict[str, str]:
     }
 
 
+def _write_chunk(db, path: Path, schema: dict[str, str], rows: list[tuple]) -> None:
+    columns = ", ".join(
+        f'unnest(?::{kind}[]) AS "{name}"' for name, kind in schema.items()
+    )
+    db.execute(
+        f"COPY (SELECT {columns}) TO ? (FORMAT PARQUET, COMPRESSION ZSTD)",
+        [*zip(*rows, strict=True), str(path)],
+    )
+    rows.clear()
+
+
 def build_dataset(
     db: duckdb.DuckDBPyConnection,
     client: DeadlockAPIClient,
@@ -84,12 +98,14 @@ def build_dataset(
     *,
     limit: int | None = None,
 ) -> int:
-    """Stream complete matches to a temporary CSV, then encode typed Parquet."""
+    """Write bounded Parquet chunks, then combine them into one training file."""
     if limit is not None and limit < 1:
         raise ValueError("limit must be positive")
     matches = {
         mid: (start, duration, won)
-        for mid, start, duration, won in db.execute(_MATCHES, [limit]).fetchall()
+        for mid, start, duration, won in db.execute(
+            _MATCHES, [MAX_MATCH_SECONDS, limit]
+        ).fetchall()
     }
     if not matches:
         raise ValueError("No complete matches with more than 60 seconds")
@@ -97,11 +113,13 @@ def build_dataset(
     counts = dict.fromkeys(("train", "valid", "test"), 0)
     output.parent.mkdir(parents=True, exist_ok=True)
     with TemporaryDirectory(dir=output.parent) as work:
-        raw = Path(work) / "rows.csv"
         parquet = Path(work) / output.name
+        chunks = Path(work) / "chunks"
+        chunks.mkdir()
+        rows = []
         n = 0
-        with raw.open("w", newline="") as stream:
-            writer = csv.writer(stream, lineterminator="\n")
+        # Keep the read cursor open while writing chunks on a second connection.
+        with db.cursor() as writer:
             for replay in _replays(db, list(matches), assets):
                 start, duration, won = matches[replay.match_id]
                 split = "train"
@@ -115,15 +133,20 @@ def build_dataset(
                     vector = snapshot(replay.state_at(t), t, priors)
                     if n == 0:
                         schema = _schema(vector)
-                    writer.writerow((replay.match_id, t, *vector.values(), won, split))
+                    rows.append((replay.match_id, t, *vector.values(), won, split))
                     n += 1
+                    if len(rows) == CHUNK_ROWS:
+                        _write_chunk(writer, chunks / f"{n}.parquet", schema, rows)
+            if rows:
+                _write_chunk(writer, chunks / f"{n}.parquet", schema, rows)
 
         db.execute(
-            """COPY (SELECT * FROM read_csv(?, auto_detect=false, header=false, columns=?))
+            """COPY (SELECT * FROM read_parquet(?))
                       TO ? (FORMAT PARQUET, COMPRESSION ZSTD)""",
-            [str(raw), schema, str(parquet)],
+            [str(chunks / "*.parquet"), str(parquet)],
         )
         metadata = {
+            "hero_ids": priors.hero_ids,
             "valid_start_unix": valid,
             "test_start_unix": test,
             "match_counts": counts,

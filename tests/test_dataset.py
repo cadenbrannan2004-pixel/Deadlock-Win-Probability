@@ -53,6 +53,9 @@ def dataset(tmp_path, match_rows):
             "CREATE TABLE match_player AS SELECT unnest(?, recursive:=true)", [rows]
         )
 
+        # The latest complete match starts exactly 90 minutes before the watermark.
+        db.execute("CREATE TABLE loaded_files AS SELECT ? AS hi", [int(start) + 5401])
+
         def build(limit=None):
             path = tmp_path / "training.parquet"
             count = build_dataset(db, client, assets, path, limit=limit)
@@ -64,7 +67,8 @@ def dataset(tmp_path, match_rows):
         yield db, build, requests
 
 
-def test_chronological_splits_and_cached_daily_priors(dataset):
+def test_chronological_splits_and_cached_daily_priors(dataset, monkeypatch):
+    monkeypatch.setattr("soulledger.dataset.CHUNK_ROWS", 5)
     db, build, requests = dataset
     metadata = build()
     assert db.sql("SELECT count(DISTINCT match_id) FROM snapshots").fetchall() == [
@@ -80,6 +84,7 @@ def test_chronological_splits_and_cached_daily_priors(dataset):
     """).fetchall()
     assert [train[0], valid[0], test[0]] == ["train", "valid", "test"]
     assert train[2] < valid[1] <= valid[2] < test[1]
+    assert metadata["hero_ids"] == list(range(1, 45))
     assert metadata["valid_start_unix"] == valid[1]
     assert metadata["test_start_unix"] == test[1]
     assert metadata["match_counts"] == {row[0]: row[3] for row in (train, valid, test)}
@@ -122,3 +127,24 @@ def test_limit_selects_recent_complete_matches_and_label_is_isolated(dataset):
     for a, b in zip(before, after, strict=True):
         assert a[-2] is True and b[-2] is False
         assert a[:-2] == b[:-2]
+
+
+def test_watermark_filter_precedes_limit(dataset):
+    db, build, _ = dataset
+    db.execute("UPDATE loaded_files SET hi = hi - 1")
+    build(1)
+    assert db.sql("SELECT DISTINCT match_id FROM snapshots").fetchall() == [(91,)]
+
+
+@pytest.mark.parametrize("limit", [0, -1])
+def test_invalid_limit(dataset, limit):
+    _, build, _ = dataset
+    with pytest.raises(ValueError, match="positive"):
+        build(limit)
+
+
+def test_no_eligible_matches(dataset):
+    db, build, _ = dataset
+    db.execute("UPDATE loaded_files SET hi = hi - 3600")
+    with pytest.raises(ValueError, match="No complete matches"):
+        build()
