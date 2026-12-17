@@ -76,7 +76,9 @@ and typed, and the live-API findings (CS fields, delay, rate limits) are written
   - Goal: typed, cached hero and item tables with item slot, cost and tier, from
     `/v1/assets/heroes`, `/v1/assets/items` and `/v1/assets/build-tags` on `https://api.deadlock-api.com`.
   - Done when: lookups by id and case-insensitive name work offline from the cache, with tests.
-  - Notes: Keep upgrade ids unchanged for live matches. Include hero portraits, icons and item images when available.
+  - Notes: Added `soulledger.assets` and offline tests in `tests/test_assets.py`. Preserved live
+    item ids and optional artwork. The items table kept all `upgrade` rows, including 77 legacy
+    rows with `shopable=False` in the verified response. M3-1 and M3-2 must filter on `item.shopable`.
 - [ ] **M1-4** `data`: Data lake `match_player` ingest into DuckDB
   - Goal: pull a `start_time`-bounded slice of `match_player` into local DuckDB, deduplicated
     on (`match_id`, `account_id`).

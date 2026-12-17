@@ -87,7 +87,7 @@ def _item(row: dict[str, Any]) -> Item:
         or row.get("shop_image")
         or row.get("image_webp")
         or row.get("image"),
-        shopable=row["shopable"],
+        shopable=bool(row.get("shopable", False)),
     )
 
 
@@ -98,7 +98,7 @@ def load_assets(client: DeadlockAPIClient, *, ttl_s: float | None = None) -> Gam
     tags = client.get_json("/v1/assets/build-tags", ttl_s=ttl_s)
     return GameAssets(
         heroes=AssetTable(_hero(row) for row in heroes),
-        items=AssetTable(_item(row) for row in items if row["type"] == "upgrade"),
+        items=AssetTable(_item(row) for row in items if row.get("type") == "upgrade"),
         build_tags=AssetTable(
             BuildTag(row["id"], row["label"], row.get("icon")) for row in tags
         ),
