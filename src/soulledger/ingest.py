@@ -48,6 +48,8 @@ match_id account_id start_time created_at duration_s game_mode match_mode
 game_mode_version winning_team match_outcome team player_slot hero_id assigned_lane
 average_badge_team0 average_badge_team1 abandon_match_time_s
 items.item_id items.game_time_s items.sold_time_s items.flags items.imbued_ability_id
+death_details.game_time_s death_details.killer_player_slot
+stats.neutral_kills stats.gold_lane_creep stats.gold_neutral_creep
 stats.time_stamp_s stats.net_worth stats.kills stats.deaths stats.assists
 stats.creep_kills stats.denies stats.level stats.player_damage stats.boss_damage
 objectives.destroyed_time_s objectives.team_objective objectives.team
@@ -80,8 +82,8 @@ def load_file(
     all_modes: bool = False,
 ) -> bool:
     if db.execute(
-        "SELECT 1 FROM loaded_files WHERE source = ? AND lo <= ? AND hi >= ? AND (all_modes OR NOT ?)",
-        [source, start, end, all_modes],
+        "SELECT 1 FROM loaded_files WHERE source = ? AND lo <= ? AND hi >= ?",
+        [source, start, end],
     ).fetchone():
         return False
 
@@ -114,8 +116,8 @@ def load_file(
             )
         """)
         db.execute(
-            "INSERT INTO loaded_files VALUES (?, ?, ?, ?)",
-            [source, start, end, all_modes],
+            "INSERT INTO loaded_files VALUES (?, ?, ?)",
+            [source, start, end],
         )
         db.commit()
     except BaseException:
@@ -148,14 +150,15 @@ def ingest(
     database.parent.mkdir(parents=True, exist_ok=True)
     scanned = 0
     with duckdb.connect(str(database)) as db:
+        if ("match_player",) in db.execute("SHOW TABLES").fetchall():
+            if db.table("match_player").columns != COLUMNS:
+                raise ValueError(
+                    f"match_player columns changed. Delete {database} and reload."
+                )
         db.execute("SET threads = 4")
         db.execute("SET TimeZone = 'UTC'")
         db.execute(
             "CREATE TABLE IF NOT EXISTS loaded_files(source VARCHAR, lo BIGINT, hi BIGINT)"
-        )
-        # Pre-filter checkpoints covered every mode.
-        db.execute(
-            "ALTER TABLE loaded_files ADD COLUMN IF NOT EXISTS all_modes BOOLEAN DEFAULT true"
         )
         for i, (key, lo, hi) in enumerate(files, 1):
             source = f"{root}/{key}"

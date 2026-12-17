@@ -145,7 +145,7 @@ hand. CI fails if it is stale.
 | `src/soulledger/config.py` | 16 | implemented |
 | `src/soulledger/explain.py` | 0 | stub |
 | `src/soulledger/features.py` | 0 | stub |
-| `src/soulledger/ingest.py` | 171 | implemented |
+| `src/soulledger/ingest.py` | 174 | implemented |
 | `src/soulledger/recommender.py` | 0 | stub |
 | `src/soulledger/service/__init__.py` | 0 | stub |
 | `src/soulledger/service/app.py` | 0 | stub |

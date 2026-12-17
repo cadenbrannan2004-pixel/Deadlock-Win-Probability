@@ -40,6 +40,10 @@ Add `--all-modes` to include StreetBrawl and other modes in the separate
 an interruption to resume. Completed file ranges are skipped and older history stays
 in the database. Filter by `start_time` when querying a specific period.
 
+Budget about 0.7 GiB per day for Normal games, roughly 20 GB for 30 days.
+A new lake generation (e.g. `g3` → `g4`) changes file URLs and re-downloads every file
+in the requested window. Deduplication keeps the newest row per match and account.
+
 ## Common commands
 
 ```bash

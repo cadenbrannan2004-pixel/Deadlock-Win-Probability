@@ -52,12 +52,13 @@ Ingest refuses a window that would select every remote file.
 The CLI defaults to `game_mode = 'Normal'` in `data/processed/matches-normal.duckdb`.
 StreetBrawl has different rules and accounted for 19.4% of player rows in a one-day
 sample (manifest 2352). Mixing those games into training or CS benchmarks would skew
-the results. Use `--all-modes` for the separate `data/processed/matches.duckdb` export,
-which also preserves the location of earlier unfiltered loads.
+the results. Use `--all-modes` for the separate `data/processed/matches.duckdb` export.
+Keep one mode selection per database when calling `ingest()` directly.
 
-Each file commits its rows and its interval and mode coverage in `loaded_files` together.
-An all-modes checkpoint covers a Normal request. A Normal checkpoint cannot satisfy
-an all-modes request. The URL identifies an immutable export file. A repeat
+Each file commits its rows and the covered interval in `loaded_files` together.
+If the stored column list differs from the projection, delete the affected database
+and reload it so every file supplies the same timeline fields.
+The URL identifies an immutable export file. A repeat
 skips covered intervals. A wider window can revisit partially loaded files. Ingest
 retains earlier history. The `match_player` unique key is (`match_id`, `account_id`).
 A window function picks the newest `created_at` within each file and only newer versions
@@ -68,9 +69,12 @@ replace stored rows. Quote dotted names in SQL, for example `"items.item_id"`.
 | Match and export | `match_id`, `start_time`, `created_at`, `duration_s`, `game_mode`, `match_mode`, `game_mode_version`, `winning_team`, `match_outcome` |
 | Roster and context | `account_id`, `team`, `player_slot`, `hero_id`, `assigned_lane`, `average_badge_team0`, `average_badge_team1`, `abandon_match_time_s` |
 | Item arrays | `items.item_id`, `items.game_time_s`, `items.sold_time_s`, `items.flags`, `items.imbued_ability_id` |
+| Death events | `death_details.game_time_s`, `death_details.killer_player_slot` |
+| Creep stat arrays | `stats.neutral_kills`, `stats.gold_lane_creep`, `stats.gold_neutral_creep` |
 | Stat arrays | `stats.time_stamp_s`, `stats.net_worth`, `stats.kills`, `stats.deaths`, `stats.assists`, `stats.creep_kills`, `stats.denies`, `stats.level`, `stats.player_damage`, `stats.boss_damage` |
 | Objective arrays | `objectives.destroyed_time_s`, `objectives.team_objective`, `objectives.team`, `mid_boss.destroyed_time_s`, `mid_boss.team_killed`, `mid_boss.team_claimed` |
 
+Use death events for exact kill and death times between periodic stat samples.
 Keep labels and final-match fields out of live features. Reconstruct state only from
 events and stat samples observable by the prediction time (ADR-003).
 

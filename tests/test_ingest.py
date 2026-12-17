@@ -19,6 +19,11 @@ def parquet(path, rows):
         "created_at": "to_timestamp(created)",
         "start_time": "to_timestamp(started)",
         "items.item_id": "[item]",
+        "death_details.game_time_s": "[37]",
+        "death_details.killer_player_slot": "[8]",
+        "stats.neutral_kills": "[0,2]",
+        "stats.gold_lane_creep": "[0,120]",
+        "stats.gold_neutral_creep": "[0,35]",
         "stats.time_stamp_s": "[0,60]",
     }
     projection = ", ".join(
@@ -71,6 +76,12 @@ def test_window_dedupe_and_incremental_load(tmp_path):
         assert db.execute(
             'SELECT match_id,account_id,"items.item_id" FROM match_player ORDER BY 1,2'
         ).fetchall() == [(2, 20, [4]), (2, 21, [2]), (3, 30, [1])]
+
+        assert db.execute("""
+            SELECT "death_details.game_time_s", "death_details.killer_player_slot",
+                   "stats.neutral_kills", "stats.gold_lane_creep", "stats.gold_neutral_creep"
+            FROM match_player LIMIT 1
+        """).fetchone() == ([37], [8], [0, 2], [0, 120], [0, 35])
 
     base.unlink()
     assert ingest(manifest, 1, db_path) == 0
@@ -177,7 +188,7 @@ def test_unready_export(tmp_path):
         ingest(manifest, 1, tmp_path / "db.duckdb")
 
 
-def test_all_modes_backfills_street_brawl(tmp_path):
+def test_all_modes_includes_street_brawl(tmp_path):
     path = tmp_path / "db.duckdb"
     parquet(
         tmp_path / "mixed.parquet",
@@ -192,6 +203,7 @@ def test_all_modes_backfills_street_brawl(tmp_path):
         assert db.execute("SELECT game_mode FROM match_player").fetchall() == [
             ("Normal",)
         ]
+    path = tmp_path / "all.duckdb"
     assert ingest(manifest, 1, path, all_modes=True) == 1
     assert ingest(manifest, 1, path, all_modes=True) == 0
     with duckdb.connect(str(path)) as db:
@@ -217,14 +229,13 @@ def test_cli_keeps_training_database_separate(tmp_path, monkeypatch):
             )
 
 
-def test_previous_unfiltered_checkpoint_covers_both_modes(tmp_path):
+def test_schema_change_requires_reload_even_for_checkpointed_file(tmp_path):
     path = tmp_path / "old.duckdb"
-    source = tmp_path / "not-downloaded-again.parquet"
+    parquet(tmp_path / "data.parquet", [(1, 1, START, START, 1)])
+    manifest = export(tmp_path, {"key": "data.parquet"})
+    ingest(manifest, 1, path)
     with duckdb.connect(str(path)) as db:
-        db.execute("CREATE TABLE loaded_files(source VARCHAR, lo BIGINT, hi BIGINT)")
-        db.execute(
-            "INSERT INTO loaded_files VALUES (?, ?, ?)", [str(source), START, END]
-        )
-    manifest = export(tmp_path, {"key": source.name})
-    assert ingest(manifest, 1, path, all_modes=True) == 0
-    assert ingest(manifest, 1, path) == 0
+        db.execute("DROP INDEX player_key")
+        db.execute('ALTER TABLE match_player DROP COLUMN "stats.neutral_kills"')
+    with pytest.raises(ValueError, match=r"Delete .*old.duckdb and reload"):
+        ingest(manifest, 1, path)
