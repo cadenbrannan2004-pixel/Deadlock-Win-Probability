@@ -1,0 +1,94 @@
+name: PR Checker
+
+on:
+  pull_request:
+    branches: [main]
+    # edited/labeled/unlabeled re-run the Bible update gate when the PR body or labels change.
+    types: [opened, synchronize, reopened, edited, labeled, unlabeled]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pr-check-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  checks:
+    name: Lint, format, tests, Bible sync
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.11"
+          cache: pip
+      - name: Install
+        run: python -m pip install -e '.[dev]'
+      - name: Ruff lint
+        run: ruff check .
+      - name: Ruff format
+        run: ruff format --check .
+      - name: Tests
+        run: pytest
+      - name: Bible in sync
+        run: python scripts/sync_bible.py --check
+
+  no-ai-attribution:
+    name: No AI attribution
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - name: Reject co-author trailers and AI attribution in commits and PR body
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          # Untrusted text: only ever read through this env var, never inlined into the script.
+          PR_BODY: ${{ github.event.pull_request.body }}
+        run: |
+          pattern='co-authored-by:|generated (with|by) \[?(claude|chatgpt|openai|copilot|gemini|cursor|codex|aider|devin|windsurf|an? ai\b|ai\b)'
+          messages=$(git log --format='--- %h%n%B' "$BASE_SHA..$HEAD_SHA")
+          failed=0
+          if grep -inE "$pattern" <<< "$messages"; then
+            echo "::error::A commit message contains a co-author trailer or AI attribution. Rewrite the commit(s) without it."
+            failed=1
+          fi
+          if grep -inE "$pattern" <<< "$PR_BODY"; then
+            echo "::error::The PR description contains a co-author trailer or AI attribution. Edit it out."
+            failed=1
+          fi
+          exit $failed
+
+  bible-gate:
+    name: Bible update gate
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - name: Require docs/ changes when code changes
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          SKIP_LABEL: ${{ contains(github.event.pull_request.labels.*.name, 'skip-bible-check') }}
+          # Untrusted text: only ever read through this env var, never inlined into the script.
+          PR_BODY: ${{ github.event.pull_request.body }}
+        run: |
+          changed=$(git diff --name-only --no-renames "$BASE_SHA...$HEAD_SHA")
+          echo "Changed files:"; echo "$changed" | sed 's/^/  /'
+          code=$(echo "$changed" | grep -E '^(src/|scripts/|web/|\.github/|pyproject\.toml$|Makefile$)' || true)
+          docs=$(echo "$changed" | grep -E '^docs/' || true)
+          if [ -z "$code" ]; then echo "No code changes: gate passes."; exit 0; fi
+          if [ -n "$docs" ]; then echo "Code and docs/ both changed: gate passes."; exit 0; fi
+          if [ "$SKIP_LABEL" = "true" ]; then echo "skip-bible-check label set: gate skipped."; exit 0; fi
+          if grep -qiE '^[[:space:]]*[-*][[:space:]]+\[x\][[:space:]]+Skip Bible update' <<< "$PR_BODY"; then
+            echo "'Skip Bible update' ticked in the PR body: gate skipped."; exit 0
+          fi
+          echo "::error::Code changed but nothing under docs/ did. Update the docs and run 'make sync-bible', or add the skip-bible-check label / tick '[x] Skip Bible update' with a reason."
+          exit 1
