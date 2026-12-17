@@ -131,9 +131,12 @@ every game phase, and every prediction comes with its top factors and a threat r
   - Notes: Added `soulledger.dataset` and offline checks in `tests/test_dataset.py`.
     Kept the minute grid with sample ages and excluded the entire final minute.
     The newest matches form the test split, with tied start times kept together.
-- [ ] **M2-3** `ml`: Draft-only baseline model at `t = 0`
+- [x] **M2-3** `ml`: Draft-only baseline model at `t = 0`
   - Goal: win probability from the 12 heroes alone, the benchmark every later model must beat.
   - Done when: log loss and Brier score on the held-out split are recorded in the PR.
+  - Notes: `python -m soulledger.baseline` fits L2 logistic regression on the `t = 0` rows,
+    tunes the penalty on `valid` and reports `test` against base-rate and prior-only
+    references. See ARCHITECTURE for the metrics.
 - [ ] **M2-4** `ml`: Calibrated time-series win probability model
   - Goal: one model (provisional default: gradient-boosted trees; confirm the model family
     and library in an ADR) over all snapshots from draft to late game,
