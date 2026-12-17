@@ -85,6 +85,8 @@ and typed, and the live-API findings (CS fields, delay, rate limits) are written
   - Done when: a command loads N days of matches and a test checks dedupe on a small fixture.
   - Notes: Added `python -m soulledger.ingest --days N` with manifest pruning, per-file
     checkpoints and newest-`created_at` deduplication. `tests/test_ingest.py` uses local Parquet.
+    Defaulted to Normal games for training and CS benchmarks. Use `--all-modes` to
+    include StreetBrawl and other modes in a separate database.
 - [ ] **M1-5** `data`: Per-match timeline reconstruction
   - Goal: turn a match's nested arrays (`items.*`, `stats.*`) into an ordered state over game
     time: items, souls, kills, CS and objectives per player and team.

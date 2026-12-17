@@ -59,7 +59,8 @@ PROJECTION = ", ".join(f'"{name}"' for name in COLUMNS)
 def candidates(table: dict, start: int, end: int):
     """Intersect [start, end) with inclusive file bounds (Unix seconds)."""
     for file in table["files"]:
-        lower = max(start, file.get("min_start_time", start))
+        earliest = file.get("min_start_time")
+        lower = start if earliest is None else max(start, earliest)
         # Residuals/deltas may export much older games. Only the creation
         # ceiling bounds match starts, never the creation floor.
         latest = file.get("max_start_time")
@@ -70,10 +71,17 @@ def candidates(table: dict, start: int, end: int):
             yield file["key"], lower, upper
 
 
-def load_file(db: duckdb.DuckDBPyConnection, source: str, start: int, end: int) -> bool:
+def load_file(
+    db: duckdb.DuckDBPyConnection,
+    source: str,
+    start: int,
+    end: int,
+    *,
+    all_modes: bool = False,
+) -> bool:
     if db.execute(
-        "SELECT 1 FROM loaded_files WHERE source = ? AND lo <= ? AND hi >= ?",
-        [source, start, end],
+        "SELECT 1 FROM loaded_files WHERE source = ? AND lo <= ? AND hi >= ? AND (all_modes OR NOT ?)",
+        [source, start, end, all_modes],
     ).fetchone():
         return False
 
@@ -84,11 +92,12 @@ def load_file(db: duckdb.DuckDBPyConnection, source: str, start: int, end: int) 
             CREATE OR REPLACE TEMP TABLE incoming AS
             SELECT {PROJECTION} FROM read_parquet(?)
             WHERE start_time >= to_timestamp(?) AND start_time < to_timestamp(?)
+              AND (? OR game_mode = 'Normal')
             QUALIFY row_number() OVER (
                 PARTITION BY match_id, account_id ORDER BY created_at DESC
             ) = 1
         """,
-            [source, start, end],
+            [source, start, end, all_modes],
         )
         db.execute("CREATE TABLE IF NOT EXISTS match_player AS FROM incoming LIMIT 0")
         db.execute("""
@@ -104,15 +113,20 @@ def load_file(db: duckdb.DuckDBPyConnection, source: str, start: int, end: int) 
                   AND p.created_at >= i.created_at
             )
         """)
-        db.execute("INSERT INTO loaded_files VALUES (?, ?, ?)", [source, start, end])
+        db.execute(
+            "INSERT INTO loaded_files VALUES (?, ?, ?, ?)",
+            [source, start, end, all_modes],
+        )
         db.commit()
-    except Exception:
+    except BaseException:
         db.rollback()
         raise
     return True
 
 
-def ingest(manifest: dict, days: int, database: Path) -> int:
+def ingest(
+    manifest: dict, days: int, database: Path, *, all_modes: bool = False
+) -> int:
     """Append the last N exported days, returning the number of files scanned."""
     if days < 1:
         raise ValueError("days must be positive")
@@ -139,9 +153,13 @@ def ingest(manifest: dict, days: int, database: Path) -> int:
         db.execute(
             "CREATE TABLE IF NOT EXISTS loaded_files(source VARCHAR, lo BIGINT, hi BIGINT)"
         )
+        # Pre-filter checkpoints covered every mode.
+        db.execute(
+            "ALTER TABLE loaded_files ADD COLUMN IF NOT EXISTS all_modes BOOLEAN DEFAULT true"
+        )
         for i, (key, lo, hi) in enumerate(files, 1):
             source = f"{root}/{key}"
-            if load_file(db, source, lo, hi):
+            if load_file(db, source, lo, hi, all_modes=all_modes):
                 scanned += 1
                 print(f"[{i}/{len(files)}] Loaded {key}", flush=True)
     return scanned
@@ -152,14 +170,22 @@ def main() -> None:
         description="Describe the lake or ingest recent match players."
     )
     parser.add_argument("--days", type=int, help="days ending at the export watermark")
+    parser.add_argument(
+        "--all-modes",
+        action="store_true",
+        help="include non-Normal games in a separate database",
+    )
     args = parser.parse_args()
     if args.days is None:
         describe(fetch_manifest())
     elif args.days < 1:
         parser.error("--days must be positive")
     else:
-        database = config.PROCESSED_DIR / "matches.duckdb"
-        scanned = ingest(fetch_manifest(), args.days, database)
+        filename = "matches.duckdb" if args.all_modes else "matches-normal.duckdb"
+        database = config.PROCESSED_DIR / filename
+        scanned = ingest(
+            fetch_manifest(), args.days, database, all_modes=args.all_modes
+        )
         print(f"Loaded {scanned} files into {database}")
 
 

@@ -49,8 +49,15 @@ Their `lo` and `hi` bound `created_at`. A match must have started by creation, s
 the remaining Parquet URLs with projection and an exact half-open `start_time` filter.
 Ingest refuses a window that would select every remote file.
 
-Each file commits its rows and covered interval in `loaded_files` together in
-`data/processed/matches.duckdb`. The URL identifies an immutable export file. A repeat
+The CLI defaults to `game_mode = 'Normal'` in `data/processed/matches-normal.duckdb`.
+StreetBrawl has different rules and accounted for 19.4% of player rows in a one-day
+sample (manifest 2352). Mixing those games into training or CS benchmarks would skew
+the results. Use `--all-modes` for the separate `data/processed/matches.duckdb` export,
+which also preserves the location of earlier unfiltered loads.
+
+Each file commits its rows and its interval and mode coverage in `loaded_files` together.
+An all-modes checkpoint covers a Normal request. A Normal checkpoint cannot satisfy
+an all-modes request. The URL identifies an immutable export file. A repeat
 skips covered intervals. A wider window can revisit partially loaded files. Ingest
 retains earlier history. The `match_player` unique key is (`match_id`, `account_id`).
 A window function picks the newest `created_at` within each file and only newer versions

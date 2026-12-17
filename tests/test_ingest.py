@@ -1,9 +1,11 @@
 """Small local Parquet exports, including literal dotted array columns."""
 
+from unittest.mock import Mock
+
 import duckdb
 import pytest
 
-from soulledger.ingest import COLUMNS, candidates, ingest
+from soulledger.ingest import COLUMNS, candidates, ingest, load_file
 
 END = 200_000
 START = END - 86400
@@ -12,6 +14,7 @@ START = END - 86400
 def parquet(path, rows):
     columns = {
         "match_id": "m",
+        "game_mode": "mode",
         "account_id": "a",
         "created_at": "to_timestamp(created)",
         "start_time": "to_timestamp(started)",
@@ -23,9 +26,12 @@ def parquet(path, rows):
     )
     with duckdb.connect() as db:
         db.execute(
-            "CREATE TABLE players (m INT, a INT, started BIGINT, created BIGINT, item INT)"
+            "CREATE TABLE players (m INT, a INT, started BIGINT, created BIGINT, item INT, mode VARCHAR)"
         )
-        db.executemany("INSERT INTO players VALUES (?,?,?,?,?)", rows)
+        db.executemany(
+            "INSERT INTO players VALUES (?,?,?,?,?,?)",
+            [(*row, "Normal") if len(row) == 5 else row for row in rows],
+        )
         db.sql(f"SELECT {projection} FROM players").write_parquet(str(path))
 
 
@@ -108,11 +114,13 @@ def test_file_selection_uses_creation_ceiling_only(tmp_path):
         {"key": "late", "lo": END + 10, "hi": END + 20},
         {"key": "boundary", "max_start_time": START},
         {"key": "unknown"},
+        {"key": "nullable", "min_start_time": None, "max_start_time": None},
     )
     assert list(candidates(manifest["tables"]["match_player"], START, END)) == [
         ("late", START, END),
         ("boundary", START, START + 1),
         ("unknown", START, END),
+        ("nullable", START, END),
     ]
 
 
@@ -126,10 +134,28 @@ def test_interrupted_batch_resumes_at_failed_file(tmp_path):
     first = tmp_path / "first.parquet"
     parquet(first, [(1, 1, START, START, 1)])
     manifest = export(tmp_path, {"key": first.name}, {"key": "second.parquet"})
-    with pytest.raises(duckdb.IOException):
-        ingest(manifest, 1, path)
+    second = tmp_path / "second.parquet"
+    parquet(second, [(2, 2, START, START, 2)])
+    assert ingest(export(tmp_path, {"key": first.name}), 1, path) == 1
     first.unlink()
-    parquet(tmp_path / "second.parquet", [(2, 2, START, START, 2)])
+    with duckdb.connect(str(path)) as db:
+
+        def interrupt_checkpoint(sql, *args):
+            if sql.startswith("INSERT INTO loaded_files"):
+                # The upsert is visible inside the transaction before interruption.
+                assert db.execute("SELECT count(*) FROM match_player").fetchone() == (
+                    2,
+                )
+                raise KeyboardInterrupt
+            return db.execute(sql, *args)
+
+        interrupted = Mock(wraps=db)
+        interrupted.execute.side_effect = interrupt_checkpoint
+        with pytest.raises(KeyboardInterrupt):
+            load_file(interrupted, str(second), START, END)
+        assert db.execute("SELECT match_id FROM match_player").fetchall() == [(1,)]
+        assert db.execute("SELECT count(*) FROM loaded_files").fetchone() == (1,)
+
     assert ingest(manifest, 1, path) == 1
     with duckdb.connect(str(path)) as db:
         assert db.execute(
@@ -142,3 +168,63 @@ def test_refuses_full_remote_scan(tmp_path):
     manifest["public_url"] = "https://example.invalid"
     with pytest.raises(ValueError, match="every remote file"):
         ingest(manifest, 1, tmp_path / "db.duckdb")
+
+
+def test_unready_export(tmp_path):
+    manifest = export(tmp_path)
+    manifest["tables"]["match_player"]["status"] = "building"
+    with pytest.raises(ValueError, match="not ready"):
+        ingest(manifest, 1, tmp_path / "db.duckdb")
+
+
+def test_all_modes_backfills_street_brawl(tmp_path):
+    path = tmp_path / "db.duckdb"
+    parquet(
+        tmp_path / "mixed.parquet",
+        [
+            (1, 1, START, START, 1, "Normal"),
+            (2, 2, START, START, 2, "StreetBrawl"),
+        ],
+    )
+    manifest = export(tmp_path, {"key": "mixed.parquet"})
+    assert ingest(manifest, 1, path) == 1
+    with duckdb.connect(str(path)) as db:
+        assert db.execute("SELECT game_mode FROM match_player").fetchall() == [
+            ("Normal",)
+        ]
+    assert ingest(manifest, 1, path, all_modes=True) == 1
+    assert ingest(manifest, 1, path, all_modes=True) == 0
+    with duckdb.connect(str(path)) as db:
+        assert db.execute(
+            "SELECT game_mode FROM match_player ORDER BY 1"
+        ).fetchall() == [("Normal",), ("StreetBrawl",)]
+
+
+def test_cli_keeps_training_database_separate(tmp_path, monkeypatch):
+    from soulledger import ingest as cli
+
+    parquet(tmp_path / "street.parquet", [(1, 1, START, START, 1, "StreetBrawl")])
+    manifest = export(tmp_path, {"key": "street.parquet"})
+    monkeypatch.setattr(cli, "fetch_manifest", lambda: manifest)
+    monkeypatch.setattr(cli.config, "PROCESSED_DIR", tmp_path)
+    for flags in ([], ["--all-modes"]):
+        monkeypatch.setattr("sys.argv", ["ingest", "--days", "1", *flags])
+        cli.main()
+    for name, count in [("matches-normal.duckdb", 0), ("matches.duckdb", 1)]:
+        with duckdb.connect(str(tmp_path / name), read_only=True) as db:
+            assert db.execute("SELECT count(*) FROM match_player").fetchone() == (
+                count,
+            )
+
+
+def test_previous_unfiltered_checkpoint_covers_both_modes(tmp_path):
+    path = tmp_path / "old.duckdb"
+    source = tmp_path / "not-downloaded-again.parquet"
+    with duckdb.connect(str(path)) as db:
+        db.execute("CREATE TABLE loaded_files(source VARCHAR, lo BIGINT, hi BIGINT)")
+        db.execute(
+            "INSERT INTO loaded_files VALUES (?, ?, ?)", [str(source), START, END]
+        )
+    manifest = export(tmp_path, {"key": source.name})
+    assert ingest(manifest, 1, path, all_modes=True) == 0
+    assert ingest(manifest, 1, path) == 0

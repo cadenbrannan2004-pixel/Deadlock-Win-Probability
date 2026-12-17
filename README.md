@@ -34,7 +34,9 @@ with a positive number of days. The window ends at the latest export watermark i
 columns over HTTPS and may download its `httpfs` extension on first use. Even a single
 day can require gigabytes of traffic.
 
-Query `match_player` in `data/processed/matches.duckdb`. Rerun the same command after
+Query `match_player` in `data/processed/matches-normal.duckdb` for Normal games.
+Add `--all-modes` to include StreetBrawl and other modes in the separate
+`data/processed/matches.duckdb` database. Rerun the same command after
 an interruption to resume. Completed file ranges are skipped and older history stays
 in the database. Filter by `start_time` when querying a specific period.
 
