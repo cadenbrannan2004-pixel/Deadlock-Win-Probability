@@ -28,6 +28,9 @@ Do not edit between the markers.
 
 ### Milestone 1: Data Layer, Game Assets & Deadlock API Clients
 
+- M1-5: added `Timeline.state_at(t)` for twelve-player match replay. Snapshots combine
+  exact purchases, sales, kills, deaths and objective events with the last observed stats.
+  Tests check that changes after the snapshot time cannot affect it.
 - M1-4: added `python -m soulledger.ingest --days N` to load recent match history into
   DuckDB. The default keeps Normal games for training and CS benchmarks.
   `--all-modes` writes a separate export. Ingest skips covered files, keeps the newest
