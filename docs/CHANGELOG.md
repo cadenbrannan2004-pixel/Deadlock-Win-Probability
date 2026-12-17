@@ -21,11 +21,14 @@ Do not edit between the markers.
 ### Workflow and frontend
 
 - Updated ADR-001 and recorded ADR-005. One Orchestrator reuses three persistent worker
-  chats for implementation, branch review and PR review. M4-5 will install Base UI
+  chats for implementation, branch review and PR review. M4-5 uses Base UI
   (`@base-ui/react`) as the sole source of UI primitives.
 
 ### Milestone 1: Data Layer, Game Assets & Deadlock API Clients
 
+- M1-7 and M4-5: added a local Live Companion preview with an editable roster, simulated
+  match finder, scoreboard, forecast, threats, purchases and copyable example build IDs.
+  Added the asset snapshot, web checks and CI job. ADR-006 records the frontend stack.
 - M1-3: added cached hero, item and build tag tables with offline lookups by id and
   case-insensitive name. Added name-sorted lists and a playable-hero flag.
   Includes hero and item artwork URLs, item slots, soul costs,

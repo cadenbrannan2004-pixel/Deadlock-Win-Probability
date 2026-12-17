@@ -20,4 +20,21 @@ sync-bible:
 check-bible:
 	$(PYTHON) scripts/sync_bible.py --check
 
-check: lint test check-bible
+check: lint test check-bible web-lint web-test web-build
+
+.PHONY: web-dev web-assets web-lint web-test web-build
+
+web-dev:
+	npm --prefix web run dev
+
+web-assets:
+	$(PYTHON) scripts/snapshot_assets.py
+
+web-lint:
+	npm --prefix web run lint
+
+web-test:
+	npm --prefix web test
+
+web-build:
+	npm --prefix web run build

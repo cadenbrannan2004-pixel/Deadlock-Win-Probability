@@ -244,9 +244,24 @@ the last known state.
 
 ### Frontend (`web/`)
 
-Empty today. Planned in M4: React and TypeScript, talking only to `soulledger.service.app`. Pages
-follow the product sections: Live Companion (M4), Post-Match (M5), Playground (M6). The
-desktop wrapper (M6) loads the same build and starts the local backend.
+M1-7 delivered the M4-5 scaffold (ADR-006). Vite builds a React and TypeScript client.
+Base UI provides interactive primitives. CSS custom properties in `web/src/style.css`
+define colors, typography and spacing. Run `npm ci --prefix web` and `make web-dev`.
+Strict TypeScript checks, Vitest with Testing Library and jsdom, and the production
+build run under `make check` and in the PR Checker's web job.
+
+`make web-assets` uses `scripts/snapshot_assets.py` and `load_assets` to refresh
+`web/src/mock/assets.json` with selectable heroes and shop items. The catalog stores
+CDN URLs. A local SVG covers missing artwork. No asset refresh is needed for tests.
+
+`Setup.tsx` accepts a six-per-side roster or a match ID. Both paths use the same
+simulated mid-game snapshot in `mock/match.ts`. The chosen hero and roster determine
+the displayed players, while stats and recommendations are fixtures. Lane opponents
+are paired by row. The ID labels the preview and triggers no live request.
+`App.tsx` passes data shaped by `model.ts` into the scoreboard, forecast, threats,
+purchases and builds in `Panels.tsx`. M4 will replace the fixture source with
+`soulledger.service.app`, including actual draft and broadcast timing. Post-Match (M5)
+and Playground (M6) will share the client. The desktop wrapper can load the same build.
 
 ### Other folders
 

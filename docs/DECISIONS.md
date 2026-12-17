@@ -234,3 +234,30 @@ and style them with project CSS and tokens.
 Workers keep their conversation history across tasks and still read the current repo docs.
 Frontend work uses Base UI's documented behavior for dialogs, menus, popovers, selects and
 tooltips. The project supplies all visual styling.
+
+## ADR-006: Web stack
+
+**Status:** Accepted
+**Date:** 2026-12-17
+
+### Context
+
+The owner needs to test the companion layout before the models and service are ready.
+The same app will later consume service data and may run inside a desktop wrapper.
+
+### Decision
+
+Build a client-side React app with Vite and strict TypeScript. Use Base UI for primitives
+and plain CSS with custom properties for design tokens. Use Vitest and Testing Library
+with jsdom for offline component tests. Type-check, build and run tests in CI and locally.
+
+### Rejected options
+
+A server-rendered framework adds a runtime the local companion does not need. A CSS
+framework duplicates the project's token system. A disposable static mockup would
+require rebuilding the interactions when the service arrives.
+
+### Consequences
+
+Node is required for local checks. Panels receive typed props so service responses can
+replace fixtures without changing their rendering. Browser layout still needs visual review.
