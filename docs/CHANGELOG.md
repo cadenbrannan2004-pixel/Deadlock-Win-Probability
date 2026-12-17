@@ -14,6 +14,13 @@ Do not edit between the markers.
 
 ## Unreleased
 
+### Milestone 1: Data Layer, Game Assets & Deadlock API Clients
+
+- M1-1: added `soulledger.api.DeadlockAPIClient`, an `httpx` client for `api.deadlock-api.com`
+  with a disk cache in `data/cache/`, retry and backoff for transport errors, 429 and 5xx
+  (honouring `Retry-After`), optional request pacing, typed errors, and a streaming helper for
+  the live SSE query. New settings: `SOULLEDGER_API_URL`, `SOULLEDGER_API_KEY`.
+
 ### Product vision and roadmap
 
 - Wrote the product vision in `docs/BIBLE.md`: one live-safe core and a browser web app for

@@ -19,3 +19,7 @@ MANIFEST_URL = f"{DATA_LAKE_URL}/v1/manifest.json"
 DATA_DIR = (PROJECT_ROOT / env("DATA_DIR", "data")).resolve()
 RAW_DIR = DATA_DIR / "raw"
 PROCESSED_DIR = DATA_DIR / "processed"
+CACHE_DIR = DATA_DIR / "cache"
+
+API_BASE_URL = env("API_URL", "https://api.deadlock-api.com").rstrip("/")
+API_KEY = env("API_KEY", "").strip() or None

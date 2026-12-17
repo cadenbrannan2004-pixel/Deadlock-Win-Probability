@@ -24,5 +24,6 @@ make sync-bible   # regenerate the live status in docs/BIBLE.md
 .venv/bin/python -m soulledger.ingest   # download and summarize the data lake manifest
 ```
 
-Settings can go in a `.env` file at the repo root: `SOULLEDGER_DATA_LAKE_URL`, `SOULLEDGER_DATA_DIR`.
+Settings can go in a `.env` file at the repo root: `SOULLEDGER_DATA_LAKE_URL`, `SOULLEDGER_DATA_DIR`,
+`SOULLEDGER_API_URL` and `SOULLEDGER_API_KEY` (optional; raises the live API's rate limits).
 The old `DLWIN_*` names still work as a fallback.

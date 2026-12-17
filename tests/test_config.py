@@ -23,3 +23,26 @@ def test_env_prefers_soulledger_then_legacy_dlwin(monkeypatch):
     assert config.env("X", "default") == "default"
     monkeypatch.setenv("SOULLEDGER_X", "primary")
     assert config.env("X", "default") == "primary"
+
+
+def test_api_settings(monkeypatch):
+    import importlib
+
+    monkeypatch.setenv("SOULLEDGER_API_URL", "https://example.test/")
+    monkeypatch.setenv("SOULLEDGER_API_KEY", "k")
+    try:
+        reloaded = importlib.reload(config)
+        assert reloaded.API_BASE_URL == "https://example.test"
+        assert reloaded.API_KEY == "k"
+        monkeypatch.setenv("SOULLEDGER_API_KEY", "   ")
+        monkeypatch.setenv("DLWIN_API_KEY", "")
+        assert importlib.reload(config).API_KEY is None
+        # Empty, not unset, so a local .env cannot fill them back in on reload.
+        monkeypatch.setenv("SOULLEDGER_API_KEY", "")
+        monkeypatch.setenv("DLWIN_API_KEY", "")
+        assert importlib.reload(config).API_KEY is None
+    finally:
+        monkeypatch.undo()
+        importlib.reload(config)
+    assert config.CACHE_DIR.parent == config.DATA_DIR
+    assert not config.API_BASE_URL.endswith("/")
