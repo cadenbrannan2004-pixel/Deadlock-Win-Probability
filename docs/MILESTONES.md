@@ -145,7 +145,7 @@ every game phase, and every prediction comes with its top factors and a threat r
   - Notes: see the [full-day evaluation](ARCHITECTURE.md#calibrated-win-model-m2-4)
     for the same-match comparison with M2-3 and the validation weighting experiment.
     On macOS the dataset builder's printed time can undercount wall time during sleep.
-- [ ] **M2-5** `ml`: SHAP explanations per prediction
+- [x] **M2-5** `ml`: SHAP explanations per prediction
   - Goal: `explain.top_factors(snapshot)` returns the features that move win probability most,
     in plain words.
   - Done when: tests check the output shape and that factors plus the base

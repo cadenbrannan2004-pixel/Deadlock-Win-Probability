@@ -57,13 +57,15 @@ class WinModel:
         raw = self.booster.predict(x, raw_score=True, num_threads=THREADS)
         return baseline.sigmoid(self.intercept + self.slope * raw)
 
-    def predict(self, vector: Mapping[str, float | None]) -> float:
+    def ordered_row(self, vector: Mapping[str, float | None]) -> np.ndarray:
         """Reorder an M2-1 vector and pass missing values to LightGBM as NaN."""
         names = self.booster.feature_name()
         if vector.keys() != set(names):
             raise ValueError("Snapshot features do not match the pinned model catalog")
-        x = np.array([[vector[name] for name in names]], dtype=float)
-        return float(self.probabilities(x)[0])
+        return np.array([[vector[name] for name in names]], dtype=float)
+
+    def predict(self, vector: Mapping[str, float | None]) -> float:
+        return float(self.probabilities(self.ordered_row(vector))[0])
 
     def save(self, path: Path) -> None:
         path.parent.mkdir(parents=True, exist_ok=True)
