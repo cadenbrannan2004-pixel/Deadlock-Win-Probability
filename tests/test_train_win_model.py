@@ -95,6 +95,14 @@ def test_train_round_trip_and_test_isolation(games, tmp_path):
     assert report["matches"] == {"train": 400, "valid": 100, "test": 100}
     assert set(report["validation"]) == {"row", "match"}
     assert report["test"]["win_model"]["row"]["auc"] > 0.7
+    assert set(report["phase_log_loss"]) == {"Draft", "Early", "Mid", "Late"}
+    for key in ("win_model", "baseline"):
+        assert (
+            report["phase_log_loss"]["Draft"][key]
+            == report["test"][key]["draft"]["log_loss"]
+        )
+    with pytest.raises(ValueError, match="catalog"):
+        model.predict(draft | {"team0_neutral_kills": None})
     assert report["test"]["baseline"]["draft"] == pytest.approx(
         report["test"]["baseline"]["match"]
     )

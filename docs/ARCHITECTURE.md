@@ -310,7 +310,7 @@ samples (ADR-003).
   (CS), denies, neutral kills, level and assists. The `death_details` arrays have no
   assister column, so assists update only at periodic samples. Kills and deaths use
   exact event times. Never interpolate between samples. Before the first
-  sample, stats are unknown (`None`). Neutral kills can be unavailable in live play.
+  sample, stats are unknown (`None`). Neutral kills stay in the replay only.
 - `TeamState` sums all six net worths, returning `None` until all six have samples.
   Its ordered `destroyed` events use the match-wide arrays once. Structures belong to
   the defending team, so the opponent gets credit. Destruction time zero means still
@@ -326,7 +326,7 @@ Use a catalog appropriate to the match patch. Pass the result to
 The timeline accepts Unix seconds or timezone-aware datetimes for match start.
 Snapshots require matching game times and reject future stat samples and objectives.
 The result is an
-ordered dictionary of 68 fixed columns plus one per selectable hero (112 with 44 heroes). Team indices are 0 and 1.
+ordered dictionary of 65 fixed columns plus one per selectable hero (109 with 44 heroes). Team indices are 0 and 1.
 Every difference subtracts Team1 from Team0.
 
 | Count | Features |
@@ -336,14 +336,28 @@ Every difference subtracts Team1 from Team0.
 | 3 | `counter_rate` and one `synergy_rate` per team |
 | 13 | Twelve `sample_age_s` values in roster order and `at_sample`, 1 only when all twelve samples are at `t` |
 | 3 | `team0_net_worth`, `team1_net_worth` and `net_worth_diff` |
-| 24 | Each team's CS, denies, neutral kills, level, assists, kills, deaths and `kd` (kills minus deaths), plus eight differences |
+| 21 | Each team's CS, denies, level, assists, kills, deaths and `kd` (kills minus deaths), plus seven differences |
 | 12 | Each team's guardians, walkers, barracks, shrines, titans and Mid Boss counts through `t` |
 | 12 | Each team's held item counts for tiers 1–5 and `item_souls`. Count tier 5 items but exclude their 9999 placeholder from souls. |
 
 Kills and deaths use exact events. Sample age is `t − sampled_at`. Stats such as
 assists are carried forward until the next sample. Missing samples yield `None` for
 their ages and affected team totals and differences. This includes draft, when
-observed event counts start at zero. Unavailable neutral kills remain unknown.
+observed event counts start at zero.
+
+**Live input audit (M2-8).** The controller supplies heroes, teams, KDA, CS,
+denies, level, net worth and inventory. The catalog supplies item tiers and costs.
+M4-3 will derive sample age and freshness from the game clock and the latest
+observation. Leave sampled stats and team net worth unknown before 3:00 to match
+training. Pre-match rates come from analytics. Neutral kills have no verified
+live counter and are excluded (ADR-008).
+
+Objective masks and `BossKilledEvent` cover structures, with gaps on late joins
+outside the Watch tab or across reconnects. The stream has about 27 seconds of
+history. The verified `m_iMidbossKillCount` gives a total. M1-2 did not establish
+a reliable way to recover each team's earlier Mid Boss kills from that total or
+verify team attribution for every Mid Boss event. M4-3 needs to verify this before
+using those counts live. Both Mid Boss inputs remain in the model.
 
 **Prior cutoff.** The helper uses the 14 complete UTC days before the supplied cutoff's
 date. Both M1-6 requests use the same inclusive last Unix second, Normal games, all
@@ -369,7 +383,12 @@ with 12 distinct slots, six players per team, consistent start time, duration ov
 short games near export time, require starts at least 90 minutes before the latest
 loaded watermark (`max(loaded_files.hi) - 1`, since ingest stores exclusive bounds).
 This buffer assumes games finish within 90 minutes. Optional `--limit N` takes the newest N
-eligible matches, breaking ties by descending match ID. DuckDB sorts replay rows
+eligible matches, breaking ties by descending match ID. Alternatively, `--sample N`
+takes up to N matches across all eligible history. Divide the newest-first list
+into N equal intervals by rank and take each midpoint rounded down (zero-based).
+This samples in proportion to match volume, before splitting or generating any
+rows. Each selected match keeps every eligible minute. The sidecar reports
+`available_matches` before either cap. DuckDB sorts replay rows
 in batches of up to 4,096 matches. The builder writes compressed
 Parquet chunks of up to 8,192 snapshots, named with zero-padded row counts so they
 sort in order, and combines them with DuckDB. Replays fetch `start_time` as Unix
@@ -385,7 +404,7 @@ entire last minute, including the final sample at match end. The minute grid
 captures events between samples. Sample ages and `at_sample` tell the model how
 fresh the carried-forward stats are. The replay query omits the winner and duration.
 
-Each row contains `match_id`, `t`, the M2-1 vector (currently 112 features),
+Each row contains `match_id`, `t`, the M2-1 vector (currently 109 features),
 `team0_won` and `split`. Train only on the vector. Its `time_s` already encodes
 `t`. Only the label uses `winning_team`. Split by match start time, aiming for
 80% train, 10% validation (`valid`) and 10% test, newest last. Equal starts stay
@@ -431,7 +450,7 @@ their observed rates where they hold at least 40 matches.
 ### Calibrated win model (M2-4)
 
 `python -m soulledger.train_win_model` fits one LightGBM binary classifier across all
-minutes (ADR-007). It selects the 112 M2-1 features by name. Only `time_s` encodes
+minutes (ADR-007 and ADR-008). It selects the 109 M2-1 features by name. Only `time_s` encodes
 elapsed time. Missing inputs become NaN. The trainer checks that each match has one
 split, one label and one draft. Neither training nor evaluation depends on Parquet
 row order.
@@ -445,7 +464,7 @@ phase bins used by `scripts/plot_calibration.py`.
 
 **Protocol.** Alternate sorted validation match IDs between selection and calibration.
 For each weighting scheme, stop after 20 rounds without improvement in selection
-log loss, up to 300 trees. Choose the lowest per-row selection log loss because the
+log loss, up to 1,000 trees since M2-8. Choose the lowest per-row selection log loss because the
 live forecast updates throughout play. Fit the Platt sigmoid once on the remaining
 validation matches. The test split plays no role in these choices.
 
@@ -473,48 +492,121 @@ with half credit for ties.
 
 Equal-match training won narrowly on the primary measure and also improved
 equal-match log loss. Both best iterations were close to the 300-tree cap.
-The saved model uses 298 trees and per-row Platt calibration (intercept −0.02877,
+The PR #14 model used 298 trees and per-row Platt calibration (intercept −0.02877,
 slope 0.96528).
 
-A separate review run with a higher cap stopped at 321 trees and reduced test
-log loss per row by just 0.00038. This was a diagnostic after model selection.
-Keep the saved model and raise the cap to 1,000 on the next retrain with more
-data (M5-2).
-
-The original M2-3 artifact was fitted on 9,000 of these 11,651 test matches. Its
-scores below are diagnostic only. For the comparison, the trainer reruns M2-3 on
-the full dataset, still selecting on validation and refitting on train plus valid.
-Each baseline's draft prediction stays constant for the whole game. At draft there
-is one row per game, so both weightings coincide.
+The trainer reruns M2-3 on the same chronological splits, selecting on validation
+and refitting on train plus valid. The draft prediction stays constant for the
+whole game. At draft there is one row per game, so both weightings coincide.
 
 The refit selected the hero and pair-rate model (L2 0.01). LightGBM improved all
-three metrics over the full timeline under either weighting. **At draft, the
-refitted M2-3 model won on all three metrics.**
-
-**Provisional decision pending owner confirmation in the M2-4 PR.** Keep one
-LightGBM model from draft onward. At draft its log loss trails the refit by
-0.00169 using the rounded scores below. Using the baseline at draft and
-switching to LightGBM at minute one produced a median absolute probability
-change of 2.96 percentage points (95th percentile 8.81) in the review analysis.
-One model avoids a change of predictor during that first update.
+three metrics over the full timeline under either weighting. At draft the refit
+won on all three metrics. The owner confirmed one LightGBM model from draft
+onward to avoid switching predictors at minute one (ADR-008).
 
 | Test sample | Model | Log loss | Brier | AUC |
 |---|---|---:|---:|---:|
 | Draft | LightGBM | 0.66425 | 0.23591 | 0.63548 |
 | Draft | M2-3 refit | 0.66256 | 0.23516 | 0.63848 |
-| Draft | M2-3 original, overlap | 0.66434 | 0.23602 | 0.63393 |
 | All rows | LightGBM | 0.54063 | 0.18362 | 0.79650 |
 | All rows | M2-3 refit | 0.66621 | 0.23688 | 0.63056 |
-| All rows | M2-3 original, overlap | 0.66811 | 0.23781 | 0.62527 |
 | Equal match | LightGBM | 0.51888 | 0.17503 | 0.81559 |
 | Equal match | M2-3 refit | 0.66256 | 0.23516 | 0.63848 |
-| Equal match | M2-3 original, overlap | 0.66434 | 0.23602 | 0.63393 |
+
+### Multi-day retrain (M2-8)
+
+Manifest 2374 ended at 2026-12-18 14:24 UTC. The guarded seven-day ingest selected
+165 of 2,607 files (51.44 GB before column projection) into a fresh Normal database.
+Of 1,380,960 distinct match IDs, 1,368,677 were eligible after roster, label,
+duration and export-buffer checks. All had known heroes. Running
+`python -m soulledger.dataset --sample 116510` kept the previous run's match
+budget across the week, yielding 4,233,036 rows. The dataset build and trainer
+peaked at 2.84 and 2.54 GB respectively on the 8 GB Mac.
+
+| Match start date (UTC) | Eligible | Train | Valid | Test |
+|---|---:|---:|---:|---:|
+| Dec 11 (from 14:24) | 104,918 | 8,931 | 0 | 0 |
+| Dec 12 | 243,789 | 20,753 | 0 | 0 |
+| Dec 13 | 242,699 | 20,660 | 0 | 0 |
+| Dec 14 | 202,860 | 17,269 | 0 | 0 |
+| Dec 15 | 193,096 | 16,437 | 0 | 0 |
+| Dec 16 | 177,442 | 9,158 | 5,947 | 0 |
+| Dec 17 | 148,203 | 0 | 5,704 | 6,912 |
+| Dec 18 (through 12:54) | 55,670 | 0 | 0 | 4,739 |
+| Total | 1,368,677 | 93,208 | 11,651 | 11,651 |
+
+Validation began Dec 16 at 15:34:18 UTC and test began Dec 17 at 09:42:13 UTC.
+Training used 3,386,109 rows. Selection used 5,826 validation matches (212,948
+rows) and calibration used the other 5,825 (211,583 rows). Both candidates stopped
+early under the 1,000-tree cap.
+
+| Training weights | Trees | Selection log loss per row | Per match |
+|---|---:|---:|---:|
+| Uniform | 218 | 0.54559 | 0.52527 |
+| Equal match | 348 | 0.54498 | 0.52252 |
+
+Equal-match weighting won on validation. The Platt intercept was −0.00075 and
+slope 0.92071. M2-3 selected heroes and pair rates with L2 10.
+
+**Full test set** (11,651 matches, 422,396 rows). M2-8 improved all three
+full-game metrics over the refit. At draft it still trailed on all three,
+by 0.00227 in log loss before rounding.
+
+| Test sample | Model | Log loss | Brier | AUC |
+|---|---|---:|---:|---:|
+| Draft | M2-8 | 0.66358 | 0.23561 | 0.63587 |
+| Draft | M2-3 refit | 0.66132 | 0.23456 | 0.64105 |
+| All rows | M2-8 | 0.54317 | 0.18471 | 0.79366 |
+| All rows | M2-3 refit | 0.66532 | 0.23646 | 0.63212 |
+| Equal match | M2-8 | 0.52128 | 0.17592 | 0.81375 |
+| Equal match | M2-3 refit | 0.66132 | 0.23456 | 0.64105 |
+
+**Comparison with PR #14.** Joining new test IDs against the original dataset
+found zero in training and 625 in validation. Excluding those 625 from every
+model below left 11,026 matches (400,131 rows). The saved PR #14 booster and
+calibrator scored its original snapshots reconstructed from the new replays.
+All 109 shared inputs matched exactly. For the live comparison, set the two
+team neutral kill totals and their difference to NaN in every row. At draft
+they were already missing.
+
+| Shared test sample | Model | Log loss | Brier | AUC |
+|---|---|---:|---:|---:|
+| Draft | M2-8 | 0.66329 | 0.23545 | 0.63698 |
+| Draft | M2-3 refit | 0.66109 | 0.23443 | 0.64201 |
+| Draft | PR #14 recorded or blanked | 0.66291 | 0.23523 | 0.63883 |
+| All rows | M2-8 | 0.54323 | 0.18472 | 0.79364 |
+| All rows | M2-3 refit | 0.66510 | 0.23633 | 0.63307 |
+| All rows | PR #14 recorded | 0.54194 | 0.18430 | 0.79478 |
+| All rows | PR #14 blanked | 0.54438 | 0.18519 | 0.79282 |
+| Equal match | M2-8 | 0.52122 | 0.17588 | 0.81385 |
+| Equal match | M2-3 refit | 0.66109 | 0.23443 | 0.64201 |
+| Equal match | PR #14 recorded | 0.51947 | 0.17535 | 0.81482 |
+| Equal match | PR #14 blanked | 0.52176 | 0.17617 | 0.81307 |
+
+**Per-row log loss by phase and UTC start date.** The last four columns use
+only the shared holdout. Dec 17 has 6,287 shared matches and Dec 18 has 4,739.
+
+| Slice | Full M2-8 | Full refit | Shared M2-8 | Shared refit | PR #14 recorded | PR #14 blanked |
+|---|---:|---:|---:|---:|---:|---:|
+| Draft | 0.66358 | 0.66132 | 0.66329 | 0.66109 | 0.66291 | 0.66291 |
+| Early (1–9) | 0.63704 | 0.66133 | 0.63694 | 0.66110 | 0.63583 | 0.63715 |
+| Mid (10–24) | 0.54505 | 0.66076 | 0.54534 | 0.66051 | 0.54414 | 0.54734 |
+| Late (25+) | 0.45703 | 0.67460 | 0.45719 | 0.67441 | 0.45557 | 0.45812 |
+| Dec 17 | 0.54369 | 0.66432 | 0.54385 | 0.66384 | 0.54329 | 0.54577 |
+| Dec 18 | 0.54242 | 0.66675 | 0.54242 | 0.66675 | 0.54016 | 0.54254 |
+
+M2-8 reduced log loss versus blanked PR #14 by 0.00115 per row and 0.00053
+per equal-weight match. Recorded neutral kills still helped PR #14. The gain
+over blanked PR #14 was just 0.00012 on Dec 18. Two partial test days give
+limited evidence about future days or patches. No tuning followed test scoring.
 
 **Phase calibration.** The charts show the mean predicted probability and actual
 Team0 win rate in each nonempty 10-point probability bin. Hollow points have fewer
 than 50 rows. The bars show snapshot counts. Multiple snapshots of a game share
-its result. Some bins still underpredict Team0 wins. For example, late-game
-predictions in the 20–30% bin averaged 24.8% against 28.3% observed.
+its result. On the full test set, weighting each bin's absolute prediction gap
+by its row count gives 1.08 percentage points at draft, 0.87 early, 0.49 mid
+and 1.00 late. For example, the late 70–80% bin averaged 75.1% predicted
+against 73.1% observed across 12,582 rows.
 
 [Draft at 0:00](calibration/draft.png) · [Early at minutes 1–9](calibration/early.png) ·
 [Mid at 10–24](calibration/mid.png) · [Late at 25+](calibration/late.png)
@@ -545,10 +637,10 @@ the last known state.
 | `assets.py` | Implemented (M1-3) | Typed hero, item and build tag lookups over the REST client cache. |
 | `api.py` | Implemented (M1-1) | `DeadlockAPIClient`: one `httpx` client for the REST API. `get_json()` caches responses on disk in `CACHE_DIR` (key: base URL, path and the sorted query, including any query string written into the path, never the API key; per-call `ttl_s`, where `None` never expires and `<= 0` skips the cache; JSON `null` is cached too), retries transport errors, 429 and 5xx (honouring `Retry-After`, else exponential backoff, capped by `max_backoff_s`), paces calls with `min_interval_s`, and raises `DeadlockAPIError` / `RateLimitError`. `stream()` opens uncached streaming GETs such as the live SSE query, with no read timeout by default so idle SSE connections stay open. The API key is sent only in the `X-API-KEY` header. Game assets and analytics share this client. |
 | `analytics.py` | Implemented (M1-6) | Cached hero counters, synergy, experimental item WPA, community builds and build statistics. |
-| `dataset.py` | Implemented (M2-2) | Minute snapshots, chronological splits and labeled Parquet export. |
-| `features.py` | Implemented (M2-1) | Team0 snapshot features with pre-match priors, economy, sample ages, items and objectives. |
+| `dataset.py` | Implemented (M2-2, M2-8) | Whole-match sampling, minute snapshots, chronological splits and labeled Parquet export. |
+| `features.py` | Implemented (M2-1, M2-8) | Team0 snapshot features with pre-match priors, economy, sample ages, items and objectives. |
 | `baseline.py` | Implemented (M2-3) | Draft-only logistic regression baseline at `t = 0`, its metrics and a JSON model loader. |
-| `train_win_model.py` | Implemented (M2-4) | Fits, calibrates, evaluates and loads the LightGBM win model. |
+| `train_win_model.py` | Implemented (M2-4, M2-8) | Fits, calibrates, evaluates and loads the LightGBM win model. |
 | `explain.py` | Stub (M2) | SHAP explanations of a prediction and the "Who Counters You" threat ranker. |
 | `recommender.py` | Stub (M3) | Counter-item recommender (`+Win%` per candidate item, reason tags) and community build ranker. |
 | `service/app.py` | Stub (M4) | FastAPI app: matchup, prediction, threats, items, builds, and post-match endpoints. |

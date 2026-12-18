@@ -28,6 +28,11 @@ Do not edit between the markers.
 
 ### Milestone 2: Win Probability, Threat & Explainability Engine
 
+- M2-8: removed the three neutral kill inputs, added deterministic whole-match
+  sampling and retrained on seven days. Raised the tree cap to 1,000 with validation
+  early stopping. Reported phase log loss, refreshed calibration plots and retired
+  the original draft model comparison. ADR-008 records the owner's decision to
+  use one model from draft onward.
 - M2-4: added LightGBM training and calibrated prediction from draft through late
   game (ADR-007). Compared both training weights on validation matches, refitted
   M2-3 on the full-day split and added test metrics and four phase calibration plots.

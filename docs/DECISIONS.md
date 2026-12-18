@@ -292,3 +292,29 @@ require designing interactions and missing-value indicators explicitly.
 Training and serving require LightGBM and its OpenMP runtime. macOS users install
 `libomp` with Homebrew. Store the native model text, hero catalog and calibration
 parameters together. Keep the draft baseline for comparisons on the same matches.
+
+## ADR-008: One live win model from draft onward
+
+**Status:** Accepted
+**Date:** 2026-12-18
+
+### Context
+
+M2-4's draft baseline narrowly beat LightGBM at 0:00. Switching predictors at
+minute one changed the forecast by a median of 2.96 percentage points in review.
+The broadcast supplies CS but has no verified neutral kill counter. Blanking the
+three neutral kill inputs in the original model moved individual probabilities
+by 2.5 points on average and by up to 18 points.
+
+### Decision
+
+The owner confirmed one calibrated LightGBM model from hero select through late
+game. Remove both teams' neutral kills and their difference from snapshots,
+training and serving. Keep the raw samples for post-match analysis. Refit M2-3
+on each evaluation split as the draft benchmark.
+
+### Consequences
+
+Retrain before serving with the new schema. The previous booster requires three
+extra keys and fails the catalog check. Keep measuring draft performance separately
+so changes at 0:00 remain visible even when full-game metrics improve.

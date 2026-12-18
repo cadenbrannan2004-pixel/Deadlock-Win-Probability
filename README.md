@@ -56,19 +56,21 @@ fetches assets and historical analytics for each uncached match day.
 
 ## Train the win model
 
-Build the full snapshots above, then run these commands from the repository root.
+For multi-day history on an 8 GB machine, sample whole matches across all eligible
+starts. The example uses the M2-8 sample size. Use a fresh Normal database if you
+want exactly the requested window, since ingest retains earlier matches.
 
 ```bash
-.venv/bin/python -m soulledger.train_win_model
+.venv/bin/python -m soulledger.dataset --sample 116510
+.venv/bin/python -m soulledger.train_win_model data/processed/training-sample-116510.parquet
 .venv/bin/python scripts/plot_calibration.py
 ```
 
 Training saves the calibrated model, the M2-3 baseline refitted on the same dataset
-and their metrics under `models/`. To also score a previously saved draft model,
-append `--legacy models/draft_baseline.json` to the training command. Check for
-training overlap before interpreting that score. Plotting uses the development
+and their metrics under `models/`. Without a dataset argument it reads the full
+`data/processed/training.parquet`. Plotting uses the development
 dependency Matplotlib and writes four test diagrams to `docs/calibration/`.
-See [M2-4 results](docs/ARCHITECTURE.md#calibrated-win-model-m2-4) for the split
+See [M2-8 results](docs/ARCHITECTURE.md#multi-day-retrain-m2-8) for the split
 and weighting rules.
 
 ## Common commands

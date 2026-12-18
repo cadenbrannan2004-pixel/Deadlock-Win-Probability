@@ -26,7 +26,6 @@ def feature_names(heroes: list[int]) -> list[str]:
         "kd",
         "cs",
         "denies",
-        "neutral_kills",
         "level",
         "assists",
     ]
@@ -159,7 +158,7 @@ def _fit(path: Path, heroes: list[int]) -> tuple[WinModel, dict]:
         booster = lgb.train(
             params,
             train,
-            num_boost_round=300,
+            num_boost_round=1000,
             valid_sets=[stop],
             callbacks=[lgb.early_stopping(20, verbose=False)],
         )
@@ -198,7 +197,7 @@ def held_draft(
     return p[inverse]
 
 
-def train(dataset: Path, output: Path = MODEL_PATH, legacy: Path | None = None) -> dict:
+def train(dataset: Path, output: Path = MODEL_PATH) -> dict:
     heroes = json.loads(dataset.with_suffix(".json").read_text())["hero_ids"]
     with duckdb.connect() as db:
         rows = db.read_parquet(str(dataset))
@@ -219,8 +218,7 @@ def train(dataset: Path, output: Path = MODEL_PATH, legacy: Path | None = None) 
     model, report = _fit(dataset, heroes)
     model.save(output)
 
-    # The original 10k model trained on games in the full test split. Refit
-    # M2-3 on the same chronological splits for the head-to-head comparison.
+    # Refit M2-3 on the same chronological splits for the head-to-head comparison.
     draft_path = output.with_suffix(".draft.json")
     benchmark = baseline.train(dataset, draft_path)
     names = model.booster.feature_name()
@@ -232,10 +230,6 @@ def train(dataset: Path, output: Path = MODEL_PATH, legacy: Path | None = None) 
         "win_model": model.probabilities(x),
         "baseline": held_draft(baseline.DraftModel.load(draft_path), names, ids, x),
     }
-    if legacy:
-        predictions["legacy"] = held_draft(
-            baseline.DraftModel.load(legacy), names, ids, x
-        )
     t = x[:, names.index("time_s")]
     weights = match_weights(ids)
     report["test"] = {
@@ -252,10 +246,20 @@ def train(dataset: Path, output: Path = MODEL_PATH, legacy: Path | None = None) 
         "Mid": (t >= 600) & (t < 1500),
         "Late": t >= 1500,
     }
-    report["calibration"] = {
-        phase: baseline.metrics(y[mask], predictions["win_model"][mask])["calibration"]
-        for phase, mask in phases.items()
-    }
+    report["phase_log_loss"] = {}
+    report["calibration"] = {}
+    for phase, mask in phases.items():
+        if not mask.any():
+            report["calibration"][phase] = []
+            continue
+        metrics = baseline.metrics(y[mask], predictions["win_model"][mask])
+        report["calibration"][phase] = metrics["calibration"]
+        report["phase_log_loss"][phase] = {
+            "win_model": metrics["log_loss"],
+            "baseline": baseline.scores(y[mask], predictions["baseline"][mask])[
+                "log_loss"
+            ],
+        }
     output.with_suffix(".metrics.json").write_text(json.dumps(report, indent=2) + "\n")
     return report
 
@@ -269,11 +273,8 @@ def main() -> None:
         default=config.PROCESSED_DIR / "training.parquet",
     )
     parser.add_argument("--output", type=Path, default=MODEL_PATH)
-    parser.add_argument(
-        "--legacy", type=Path, help="Optional old draft model for a separate diagnostic"
-    )
     args = parser.parse_args()
-    report = train(args.dataset, args.output, args.legacy)
+    report = train(args.dataset, args.output)
     print(json.dumps({k: v for k, v in report.items() if k != "calibration"}, indent=2))
 
 
