@@ -378,3 +378,28 @@ shrinkage. Use the same pre-match history from hero select to game end.
 M4-9 reads `Threat.counters_you` independently of rank and reason. An
 enemy keeps the tag when falling behind, and a rich enemy can lead the
 list without the tag.
+
+## ADR-011: Power spikes for the top threat and every counter
+
+**Status:** Accepted
+**Date:** 2026-12-18
+
+### Context
+
+An enemy with a persistent matchup edge (ADR-010) can complete a major
+item or pull ahead in souls while another enemy ranks first. A first-place
+filter would hide those changes from the selected player.
+
+### Decision
+
+The owner chose the current first-ranked threat plus every enemy tagged
+“Counters you” for both item and soul alerts. Keep a four-minute item
+cooldown per enemy. Record `is_top_threat` and `counters_you` at the time
+of each alert. Both flags can be true.
+
+### Consequences
+
+M4-9 can explain why an enemy triggered an alert even if the ranking has
+since changed. Send at most one alert per enemy and kind in a state, in
+threat rank order with items before souls. A change of rank never resets
+the cooldown or replays a past event.

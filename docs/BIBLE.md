@@ -153,7 +153,7 @@ hand. CI fails if it is stale.
 | `src/soulledger/service/__init__.py` | 0 | stub |
 | `src/soulledger/service/app.py` | 0 | stub |
 | `src/soulledger/service/live.py` | 0 | stub |
-| `src/soulledger/spikes.py` | 145 | implemented |
+| `src/soulledger/spikes.py` | 149 | implemented |
 | `src/soulledger/threats.py` | 147 | implemented |
 | `src/soulledger/timeline.py` | 179 | implemented |
 | `src/soulledger/train_win_model.py` | 253 | implemented |
@@ -175,13 +175,13 @@ hand. CI fails if it is stale.
 | `tests/test_ingest.py` | 10 |
 | `tests/test_probe_live_api.py` | 13 |
 | `tests/test_snapshot_assets.py` | 1 |
-| `tests/test_spikes.py` | 12 |
+| `tests/test_spikes.py` | 17 |
 | `tests/test_sync_bible.py` | 24 |
 | `tests/test_threats.py` | 12 |
 | `tests/test_timeline.py` | 14 |
 | `tests/test_train_win_model.py` | 6 |
 
-181 tests in 16 files.
+186 tests in 16 files.
 
 ### Milestone progress (`docs/MILESTONES.md`)
 
@@ -211,6 +211,7 @@ hand. CI fails if it is stale.
 | ADR-008 | One live win model from draft onward | Accepted |
 | ADR-009 | Whole-match counters for threat ranking | Accepted |
 | ADR-010 | One current threat list with persistent counter tags | Accepted |
+| ADR-011 | Power spikes for the top threat and every counter | Accepted |
 
-10 ADRs recorded.
+11 ADRs recorded.
 <!-- AUTO-SYNC:END -->

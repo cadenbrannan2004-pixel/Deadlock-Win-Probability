@@ -820,10 +820,14 @@ Create one `spikes.SpikeDetector(hero_id, priors, assets.heroes)` per
 match and selected hero. Pass successive `MatchState` objects to
 `update(state)`. Each returned `Spike` carries the enemy hero ID and slot,
 observation time in game seconds, kind, text, and either the completed
-item IDs or the exact soul lead. The detector uses the current first
-enemy from `threats.rank_threats`. It observes all six enemies, so
-entering first place cannot trigger an old purchase or lead. The historical
-“Counters you” tag has no role in deciding who can trigger an alert.
+item IDs or the exact soul lead. Both kinds of alert apply to the current
+first enemy from `threats.rank_threats` and anyone with the persistent
+“Counters you” tag ([ADR-011](DECISIONS.md#adr-011-power-spikes-for-the-top-threat-and-every-counter)).
+The flags `is_top_threat` and `counters_you` capture the reasons at that
+instant. If both apply, the detector still emits only one alert per kind.
+Alerts follow threat rank, with items before souls for each enemy. The
+detector observes all six enemies so a move into first place cannot replay
+an old event.
 
 - **Item.** Watch for the first appearance of each shopable tier 4 item ID
   per enemy. The current catalog prices these at 6,400 souls. Ignore sales,
@@ -853,12 +857,12 @@ A purchase sold between observations can go unseen.
 
 All cutoffs are hand-chosen. We used only M2-8 validation matches. Take the
 first 1,500 by DuckDB `hash(match_id)`, sort by match ID and cycle through
-the 12 players in slot order, one player per match. On the first 500,
-alerting for every new major item among the first two threats averaged
+the 12 players in slot order, one player per match. We chose the cutoffs
+on the first 500 before extending eligibility to counters. Alerting for every new major item among the first two threats averaged
 8.14 item alerts per player per match. Restricting this to first place
 gave 4.61. Cooldowns of 120, 240 and 360 seconds gave 4.12, 3.39 and
-2.90 respectively. We chose 240 seconds to keep the overall average
-near four alerts per player per match.
+2.90 respectively. We retained the four-minute cooldown per enemy
+when adding tagged counters.
 
 A fixed 6,400-soul lead missed most early advantages. With a 3,200-soul
 floor, thresholds of 20%, 25% and 30% gave 0.82, 0.67 and 0.52 soul alerts
@@ -870,53 +874,61 @@ just before match end (741,668 states). A second pass with only draft,
 enemy tier 4 purchases and stat sample times rounded up to the same ticks
 (25,905 states) produced identical alerts in all 1,000 matches.
 
+With the top threat and all counters eligible, the new rule moved the
+median soul alert ten minutes earlier while adding 0.054 alerts per match.
+
 | Soul rule | Alerts | Before 20:00 | Median time |
 |---|---:|---:|---:|
-| Fixed 6,400 | 642 | 37 (5.8%) | 30:00 |
-| 25% with floor, reset at half the current threshold | 708 | 323 (45.6%) | 20:00 |
-| 25% with floor, reset also capped at half the original threshold | 701 | 323 (46.1%) | 20:00 |
+| Fixed 6,400 | 664 | 37 (5.6%) | 30:00 |
+| 25% with floor and capped reset | 718 | 327 (45.5%) | 20:00 |
 
 | Kind | Alerts | Per player per match | Before 10:00 | 10:00–24:59 | From 25:00 | Median time |
 |---|---:|---:|---:|---:|---:|---:|
-| Item | 3,300 | 3.30 | 6 | 1,127 | 2,167 | 28:06 |
-| Souls | 701 | 0.70 | 25 | 464 | 212 | 20:00 |
-| Both kinds combined | 4,001 | 4.00 | 31 | 1,591 | 2,379 | 26:45 |
+| Item | 4,499 | 4.50 | 7 | 1,448 | 3,044 | 28:33 |
+| Souls | 718 | 0.72 | 25 | 473 | 220 | 20:00 |
+| Both kinds combined | 5,217 | 5.22 | 32 | 1,921 | 3,264 | 27:33 |
 
-The median was four alerts per match, the 90th percentile seven and the
-maximum eleven. There were 31 matches with none. Recorded net worth updates
-only every three to five minutes, so actual broadcast timing and counts may
-differ even when checking the replay every three seconds.
+The median was five alerts per match, the 90th percentile nine and the
+maximum nineteen. There were 26 matches with none and 56 with more than
+ten. Among matches with alerts, the median first alert was about 17:32.
+Recorded net worth updates only every three to five minutes, so actual
+broadcast timing and counts may differ.
+
+Of the 5,217 alerts, 3,298 came from the first threat without a tag,
+1,249 from a lower-ranked counter and 670 from a first-ranked counter.
+Sixteen states triggered alerts for two different enemies. Alerts covered
+4,104 of 11,227 first-time tier 4 completions among the top three enemies
+(36.6%, up from 30.1% with only first place eligible). The rest were
+outside the alert rule or on cooldown. Multiple items can share an alert.
 
 **How dangerous was the flagged enemy?** For alerts with a full three
 minutes on both sides, count whether that enemy killed the selected player
 at least once in each interval. For comparison, average that same yes/no
 outcome over the other five enemies in the same match after the alert.
-The item alerts were identical under both soul rules.
 
 | Alert | Cases | Flagged enemy before | Flagged enemy after | Other enemy after, average |
 |---|---:|---:|---:|---:|
-| Item | 2,861 | 16.18% | 12.93% | 8.41% |
-| Souls, old fixed threshold | 554 | 21.12% | 14.80% | 7.40% |
-| Souls, new relative threshold | 664 | 23.34% | 14.91% | 8.40% |
+| Item | 3,879 | 14.26% | 11.52% | 8.60% |
+| Souls | 681 | 23.49% | 14.83% | 8.34% |
 
 **Does the alert add information beyond rank and wealth?** Compare the next
-three minutes with unflagged first-place enemies in other matches. Match
-on the nearest 30-second checkpoint and within 1,000 souls of net worth.
-Require three minutes remaining for both groups and exclude controls
-flagged in the preceding three minutes. Average the controls for each
-alert, then weight each matched alert equally.
+three minutes with unflagged enemies at the same threat rank in other
+matches. Match on the nearest 30-second checkpoint and within 1,000 souls
+of net worth. Require three minutes remaining for both groups and exclude
+controls flagged in the preceding three minutes. Average the controls for
+each alert, then weight each matched alert equally.
 
 | Alerts | Matched / eligible | Flagged | Controls |
 |---|---:|---:|---:|
-| Item | 2,794 / 2,861 | 12.74% | 12.32% |
-| Souls | 658 / 664 | 15.05% | 14.82% |
-| All | 3,452 / 3,525 | 13.18% | 12.79% |
+| Item | 3,780 / 3,879 | 11.46% | 11.42% |
+| Souls | 675 / 681 | 14.96% | 14.76% |
+| All | 4,455 / 4,560 | 11.99% | 11.92% |
 
 The flagged enemy killed the player more often than a typical opponent
-in that match, but about as often as similarly rich first-place enemies.
-Kill rates were lower after alerts than before them. Treat alerts as news
-about a dangerous enemy's equipment or wealth. These results give little
-support for predicting a jump in short-term kill risk. The comparison
+in that match, but about as often as similarly rich enemies at the same
+rank. Kill rates were lower after alerts than before them. Treat alerts
+as news about a dangerous enemy's equipment or wealth. These results give
+little support for predicting a jump in short-term kill risk. The comparison
 can reuse controls, omits assists and does not account for hero roles or
 proximity. No API or UI integration is included in M2-7.
 
@@ -952,7 +964,7 @@ the last known state.
 | `train_win_model.py` | Implemented (M2-4, M2-8) | Fits, calibrates, evaluates and loads the LightGBM win model. |
 | `explain.py` | Implemented (M2-5) | Grouped TreeSHAP factors for either team. |
 | `threats.py` | Implemented (M2-6) | Six enemies ranked for one hero, with score components, counter tags and reasons. |
-| `spikes.py` | Implemented (M2-7) | First-place enemy item completions and soul lead crossings across match states. |
+| `spikes.py` | Implemented (M2-7) | Item completions and soul lead crossings for the top threat and tagged counters. |
 | `recommender.py` | Stub (M3) | Counter-item recommender (`+Win%` per candidate item, reason tags) and community build ranker. |
 | `service/app.py` | Stub (M4) | FastAPI app: matchup, prediction, threats, items, builds, and post-match endpoints. |
 | `service/live.py` | Stub (M4) | Live adapter: polls active matches, reads the SSE stream, keeps the match state current. |

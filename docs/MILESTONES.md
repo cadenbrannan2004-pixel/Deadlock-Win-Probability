@@ -161,7 +161,8 @@ every game phase, and every prediction comes with its top factors and a threat r
     hero select onward. See [ADR-009](DECISIONS.md#adr-009-whole-match-counters-for-threat-ranking)
     and [the ranking and replay check](ARCHITECTURE.md#who-counters-you-m2-6).
 - [x] **M2-7** `ml`: Enemy power-spike detector
-  - Goal: flag when a top threat completes a major item or pulls ahead in souls.
+  - Goal: flag when the top threat or a tagged counter completes a major
+    item or pulls ahead in souls.
   - Done when: tests fire on a fixture timeline at the right times and not otherwise.
   - Notes: See [alert rules and validation](ARCHITECTURE.md#enemy-power-spikes-m2-7).
     Use one `SpikeDetector` per player and match. Reset the baseline on reconnect.
@@ -278,6 +279,10 @@ builds, with the delay labeled.
   - Notes: Show one list ranked by current danger. Keep a “Counters you” tag
     on each enemy with `Threat.counters_you` throughout the match, even when
     their rank or reason changes (ADR-010, owner decision 2026-12-18).
+    Show item and soul alerts for the first-ranked threat and every tagged
+    counter (ADR-011, owner decision 2026-12-18). Use the alert's
+    `is_top_threat` and `counters_you` flags to explain why it fired, including
+    when both are true. Preserve the detector's order for simultaneous alerts.
     Replace the spike `role="alert"` with a polite live region that announces only
     new spikes. Announce the Copy button's status in a separate `aria-live` span. Optional toolkit:
     `motion` for threat reordering/alerts and `@phosphor-icons/react` for icons.

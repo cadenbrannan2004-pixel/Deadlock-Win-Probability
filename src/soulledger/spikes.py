@@ -21,12 +21,10 @@ class Spike:
     slot: int
     kind: Literal["item", "souls"]
     text: str
+    is_top_threat: bool
+    counters_you: bool
     item_ids: tuple[int, ...] = ()
     soul_lead: float | None = None
-
-
-def _alert_slots(ranks: list[Threat]) -> set[int]:
-    return {ranks[0].slot}
 
 
 def _item_names(items: list[Item]) -> str:
@@ -64,7 +62,7 @@ class SpikeDetector:
         self._had_worth = False
 
     def update(self, state: MatchState) -> list[Spike]:
-        """Return alerts in observation order, including both kinds if simultaneous."""
+        """Return alerts in threat rank order, item before souls for each enemy."""
         t = state.time_s
         if self._match_id is not None and state.match_id != self._match_id:
             raise ValueError("Use a new detector for each match")
@@ -83,13 +81,13 @@ class SpikeDetector:
         samples = [players[r.slot].stats for r in ranks]
         times = [s.sampled_at for s in samples if s is not None]
         crossings = self._crossings(ranks, times)
-        eligible = _alert_slots(ranks)
         alerts = []
-        for enemy in ranks:
+        for rank, enemy in enumerate(ranks, start=1):
             slot = enemy.slot
+            is_top = rank == 1
             # Observe everyone, even outside the alert ranks and during cooldown.
             new = self._completions(slot, players[slot].items)
-            if slot not in eligible or self._baseline:
+            if self._baseline or not (is_top or enemy.counters_you):
                 continue
             hero = self.heroes.by_id.get(enemy.hero_id)
             name = hero.name if hero else f"Hero {enemy.hero_id}"
@@ -103,6 +101,8 @@ class SpikeDetector:
                         slot,
                         "item",
                         f"{name} finished {_item_names(new)}.",
+                        is_top_threat=is_top,
+                        counters_you=enemy.counters_you,
                         item_ids=tuple(item.id for item in new),
                     )
                 )
@@ -116,6 +116,8 @@ class SpikeDetector:
                         "souls",
                         f"{name} is about {round(lead, -2):,.0f} souls ahead "
                         "of a typical player on the enemy team.",
+                        is_top_threat=is_top,
+                        counters_you=enemy.counters_you,
                         soul_lead=lead,
                     )
                 )

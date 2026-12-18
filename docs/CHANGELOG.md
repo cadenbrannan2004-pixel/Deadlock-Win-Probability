@@ -33,7 +33,8 @@ Do not edit between the markers.
 ### Milestone 2: Win Probability, Threat & Explainability Engine
 
 - M2-7: added `SpikeDetector` for major item completions and soul leads by
-  the current top threat. The detector scales the soul threshold with team
+  the top threat and every tagged counter (ADR-011). Each alert records
+  which conditions applied. The detector scales the soul threshold with team
   wealth, rounds only the displayed lead and groups simultaneous purchases.
   Compared kill rates with the other five opponents and similarly rich
   enemies in validation matches. Documented branch naming in `AGENTS.md`.

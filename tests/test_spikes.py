@@ -1,4 +1,4 @@
-"""Power spikes are transitions observed while the enemy ranks first."""
+"""Power spikes for the current top threat and persistent counters."""
 
 from dataclasses import replace
 
@@ -7,6 +7,7 @@ import pytest
 from soulledger.assets import AssetTable, Hero, Item, Slot
 from soulledger.features import Priors
 from soulledger.spikes import Spike, SpikeDetector
+from soulledger.threats import rank_threats
 from soulledger.timeline import Timeline
 
 
@@ -43,7 +44,14 @@ def test_sparse_timeline_upgrade_several_items_and_sale(match_rows, priors):
         assert watch.update(replay.state_at(t)) == []
     assert watch.update(replay.state_at(90)) == [
         Spike(
-            90, 21, 1, "item", "Haze finished Leech and Silencer.", item_ids=(103, 104)
+            90,
+            21,
+            1,
+            "item",
+            "Haze finished Leech and Silencer.",
+            is_top_threat=True,
+            counters_you=False,
+            item_ids=(103, 104),
         )
     ]
     for t in [90, 91, 120, 400]:
@@ -87,13 +95,24 @@ def test_lead_crossing_with_hysteresis_and_simultaneous_item(state, priors):
     watch = detector(priors)
     assert watch.update(state(180, 4999)) == []
     assert watch.update(state(183, 5000, (103,))) == [
-        Spike(183, 27, 7, "item", "Haze finished Leech.", item_ids=(103,)),
+        Spike(
+            183,
+            27,
+            7,
+            "item",
+            "Haze finished Leech.",
+            is_top_threat=True,
+            counters_you=False,
+            item_ids=(103,),
+        ),
         Spike(
             183,
             27,
             7,
             "souls",
             "Haze is about 5,000 souls ahead of a typical player on the enemy team.",
+            is_top_threat=True,
+            counters_you=False,
             soul_lead=5000,
         ),
     ]
@@ -212,3 +231,83 @@ def test_three_items_in_one_alert(state, priors):
     (alert,) = watch.update(state(183, items=(103, 104, 105)))
     assert alert.item_ids == (103, 104, 105)
     assert alert.text == "Haze finished Leech, Silencer and Ricochet."
+
+
+@pytest.fixture
+def counter_priors(priors):
+    # Give Haze (slot 7) one matchup point against hero 21.
+    return replace(
+        priors,
+        counters={(27, 21): 0.52},
+        counter_matches={(27, 21): 2000},
+        other_win_rates={(27, 21): 0.5},
+        hero_win_rates={21: 0.5},
+    )
+
+
+def test_simultaneous_spikes_in_rank_then_kind_order(state, counter_priors):
+    watch = detector(counter_priors)
+    assert watch.update(state(180)) == []
+    current = state(183, 6500, (103, 105), rival=10000)
+    alerts = watch.update(current)
+    assert [(a.slot, a.kind, a.is_top_threat, a.counters_you) for a in alerts] == [
+        (8, "item", True, False),
+        (8, "souls", True, False),
+        (7, "item", False, True),
+        (7, "souls", False, True),
+    ]
+    assert alerts[1].soul_lead == 10000
+    assert alerts[2].item_ids == (103, 105)
+    assert alerts[3].soul_lead == 6500
+    assert watch.update(current) == []
+
+
+def test_untagged_enemy_below_first_is_silent_for_both_kinds(state, priors):
+    watch = detector(priors)
+    assert watch.update(state(180)) == []
+    alerts = watch.update(state(183, 6500, (103,), rival=10000))
+    assert [(a.slot, a.kind) for a in alerts] == [(8, "item"), (8, "souls")]
+
+
+def test_counter_taking_first_keeps_cooldown_and_does_not_repeat(state, counter_priors):
+    watch = detector(counter_priors, gap=None)
+    assert watch.update(state(180, rival=10000)) == []
+    alerts = watch.update(state(183, 6500, (103,), rival=10000))
+    assert [(a.kind, a.is_top_threat, a.counters_you) for a in alerts] == [
+        ("item", False, True),
+        ("souls", False, True),
+    ]
+    now_first = state(186, 6500, (103,), rival=4000)
+    assert rank_threats(now_first, 21, counter_priors)[0].slot == 7
+    assert watch.update(now_first) == []
+    assert watch.update(state(422, 6500, (103, 104), rival=4000)) == []
+    (alert,) = watch.update(state(423, 6500, (103, 104, 105), rival=4000))
+    assert alert.item_ids == (105,)
+    assert alert.is_top_threat and alert.counters_you
+
+
+def test_first_place_counter_gets_one_alert_per_kind(state, counter_priors):
+    watch = detector(counter_priors)
+    assert watch.update(state(180)) == []
+    alerts = watch.update(state(183, 6500, (103,)))
+    assert [a.kind for a in alerts] == ["item", "souls"]
+    assert all(a.is_top_threat and a.counters_you for a in alerts)
+
+
+def test_multiple_counters_have_independent_item_cooldowns(state, priors):
+    pairs = {(27, 21): 0.52, (28, 21): 0.52}
+    history = replace(
+        priors,
+        counters=pairs,
+        counter_matches=dict.fromkeys(pairs, 2000),
+        other_win_rates=dict.fromkeys(pairs, 0.5),
+        hero_win_rates={21: 0.5},
+    )
+    watch = detector(history)
+    assert watch.update(state(180)) == []
+    (first,) = watch.update(state(183, items=(103,)))
+    assert first.slot == 7 and first.is_top_threat and first.counters_you
+    # Slot 7 is on cooldown. Slot 8 can still alert below first place.
+    (second,) = watch.update(state(186, lead=4000, items=(103, 105), rival=1000))
+    assert second.slot == 8 and not second.is_top_threat and second.counters_you
+    assert second.item_ids == (104,)
