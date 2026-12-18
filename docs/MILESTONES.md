@@ -145,7 +145,7 @@ every game phase, and every prediction comes with its top factors and a threat r
   - Notes: see the [full-day evaluation](ARCHITECTURE.md#calibrated-win-model-m2-4)
     for the same-match comparison with M2-3 and the validation weighting experiment.
     On macOS the dataset builder's printed time can undercount wall time during sleep.
-- [ ] **M2-5** `ml`: SHAP explanations per prediction
+- [x] **M2-5** `ml`: SHAP explanations per prediction
   - Goal: `explain.top_factors(snapshot)` returns the features that move win probability most,
     in plain words.
   - Done when: tests check the output shape and that factors plus the base
@@ -251,6 +251,8 @@ builds, with the delay labeled.
     Guard against missing or disconnected players. `Scoreboard` assumes 12 rows in fixed order.
 - [ ] **M4-8** `ui`: Win probability display with top factors
   - Goal: current win probability, its trend over the match so far, and the top factors.
+    Always show `favors` beside each factor's text, even when the model favors
+    the team behind on that stat. Allow fewer than three factors or none.
   - Done when: a component test renders a recorded state.
 - [ ] **M4-9** `ui`: "Who Counters You" panel with power-spike alerts
   - Goal: ranked threats with reasons, and alerts when a threat spikes.

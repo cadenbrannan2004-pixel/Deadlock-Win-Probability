@@ -640,6 +640,65 @@ against 73.1% observed across 12,582 rows.
 [Draft at 0:00](calibration/draft.png) · [Early at minutes 1–9](calibration/early.png) ·
 [Mid at 10–24](calibration/mid.png) · [Late at 25+](calibration/late.png)
 
+### Win probability explanations (M2-5)
+
+`explain.top_factors(snapshot)` defaults to Team0 and up to three factors.
+For the matchup endpoint and live panel, reuse a loaded model and the same
+hero catalog as the snapshot. Without a name for a pick, the text uses its ID.
+
+```python
+result = explain.top_factors(
+    vector,
+    model=model,
+    team="Team1",
+    limit=3,
+    hero_names={hero.id: hero.name for hero in assets.heroes.values()},
+)
+```
+
+Prediction and explanation share `WinModel.ordered_row` for key validation,
+column order and missing values. LightGBM's `pred_contrib=True` returns one
+TreeSHAP contribution per feature and the expected raw score as the last value.
+All amounts use the chosen team's **raw log odds** before Platt calibration.
+For Team1 negate the base, every contribution and the score. These amounts
+are not percentage points. Use `model.predict(vector)` for the calibrated
+Team0 probability and its complement for Team1.
+
+`base_value + sum(f.contribution for f in factors) + other = raw_score`.
+Rank by absolute contribution after summing related columns. Both teams'
+totals and the difference form one factor per stat. Kills, deaths and their
+balance share a combat factor. Group each structure type, Mid Boss, each
+item tier and item value across teams. All hero indicators form the picks
+factor, including unpicked heroes' contributions. Opposing hero matchups
+and allied pair win rates have separate factors.
+
+The picks text names at most two heroes and gives each one's team. Only
+name a picked hero when both its contribution and the sum for all picked
+heroes agree with the full group's sign. Each named pick must contribute
+at least as much in absolute terms as the strongest pick with the opposite
+sign. If no pick qualifies, say "The hero picks are mixed." The amount
+always represents the whole group.
+
+Each factor's `text` describes the snapshot. Its `favors` field follows the
+contribution sign, even when a lead favors the enemy in the model. This
+describes the prediction without claiming cause and effect. At draft only
+picks and historical rates can appear. Move missing groups, time and sample
+freshness, ties at the displayed precision, and groups below 0.02 in absolute
+raw log odds into `other`, along with any groups outside the top `limit`.
+M4-8 must show `favors` beside the text and handle an empty list. The web
+panel stays on mock data until M4.
+
+The check used 1,000 M2-8 test matches sampled evenly by match ID at draft
+and minutes 1, 2, 5, 15 and 30 where available. Both perspectives on 5,779
+snapshots matched the raw booster score to within 8 × 10⁻¹⁵ after adjusting
+the sign. With the model loaded, 11,558 calls on the 8 GB Mac took 0.57 ms
+at the median and 0.65 ms at the 95th percentile, excluding snapshot construction.
+
+| Sample | Snapshots | Picks shown | Named heroes when picks shown | Fewer than three factors | Empty |
+|---|---:|---:|---:|---:|---:|
+| Draft | 1,000 | 892 | 739 / 892 | 535 | 4 |
+| Later | 4,779 | 2,511 | 2,159 / 2,511 | 712 | 6 |
+
 ## Dual-mode live companion
 
 | | 0:00 Instant Matchup Mode | Live Broadcast Mode |
@@ -670,7 +729,7 @@ the last known state.
 | `features.py` | Implemented (M2-1, M2-8) | Team0 snapshot features with pre-match priors, economy, sample ages, items and objectives. |
 | `baseline.py` | Implemented (M2-3) | Draft-only logistic regression baseline at `t = 0`, its metrics and a JSON model loader. |
 | `train_win_model.py` | Implemented (M2-4, M2-8) | Fits, calibrates, evaluates and loads the LightGBM win model. |
-| `explain.py` | Stub (M2) | SHAP explanations of a prediction and the "Who Counters You" threat ranker. |
+| `explain.py` | Implemented (M2-5) | Grouped TreeSHAP factors for either team. The threat ranker is planned for M2-6. |
 | `recommender.py` | Stub (M3) | Counter-item recommender (`+Win%` per candidate item, reason tags) and community build ranker. |
 | `service/app.py` | Stub (M4) | FastAPI app: matchup, prediction, threats, items, builds, and post-match endpoints. |
 | `service/live.py` | Stub (M4) | Live adapter: polls active matches, reads the SSE stream, keeps the match state current. |

@@ -29,6 +29,10 @@ Do not edit between the markers.
 
 ### Milestone 2: Win Probability, Threat & Explainability Engine
 
+- M2-5: added `explain.top_factors` for either team's view of a prediction.
+  It groups LightGBM contributions, describes the observed values and reports
+  which team each factor favors. The base, displayed factors and remainder
+  sum to the raw score before calibration. The web panel still uses mock data.
 - M2-8: removed the three neutral kill inputs, added deterministic whole-match
   sampling and retrained on seven days. Raised the tree cap to 1,000 with validation
   early stopping. Reported phase log loss, refreshed calibration plots and retired
