@@ -36,7 +36,9 @@ Required for every AI agent working in this repo. Follow these steps in order.
    user only. The PR Checker fails on any of these.
 
 Code style: ruff decides formatting and import order. Use the standard library before adding a
-dependency, and add tests in `tests/` for new logic.
+dependency (pre-vetted optional libraries are listed in
+[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md#optional-toolkit) for just-in-time use), and add
+tests in `tests/` for new logic.
 
 **Frontend:** UI primitives come from Base UI (`@base-ui/react`). No other component library,
 and no hand-rolled dialogs, menus, popovers, selects or tooltips. Read the component's docs in

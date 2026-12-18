@@ -53,6 +53,9 @@ Do not edit between the markers.
 
 ### Workflow and frontend
 
+- Documented a pre-vetted optional toolkit in `docs/ARCHITECTURE.md` (with a pointer in
+  `AGENTS.md` and card hints in `docs/MILESTONES.md`) for just-in-time backend and UI library
+  adoption.
 - The PR Checker now runs on pull requests to any base branch, so stacked PRs are checked.
 - Updated ADR-001 and recorded ADR-005. One Orchestrator reuses three persistent worker
   chats for implementation, branch review and PR review. M4-5 uses Base UI

@@ -151,7 +151,8 @@ every game phase, and every prediction comes with its top factors and a threat r
   - Done when: tests check the output shape and that factors plus the base
     value sum to the model output in the chosen SHAP space (before calibration).
   - Notes: Share `WinModel`'s vector validation and feature ordering with
-    `explain.py` so scoring and explanations use the same inputs.
+    `explain.py` so scoring and explanations use the same inputs. Prefer LightGBM's
+    built-in `pred_contrib=True` TreeSHAP before adding `shap`.
 - [ ] **M2-6** `ml`: "Who Counters You" threat ranker
   - Goal: rank enemy heroes by threat to a given hero from counter stats and their live
     economy and items, with a one-line reason each.
@@ -209,6 +210,8 @@ builds, with the delay labeled.
   - Goal: `soulledger.service.app` with health, heroes and items endpoints, a run command, and
     response models.
   - Done when: endpoint tests pass with FastAPI's test client.
+  - Notes: Optional toolkit: `openapi-typescript` + `openapi-fetch` can generate `web/` types from
+    FastAPI's `/openapi.json`.
 - [ ] **M4-2** `api`: Matchup endpoints for 0:00 Instant Matchup Mode
   - Goal: given 12 heroes and your hero, return win probability, factors, threats, the
     counter-item plan and the ranked builds.
@@ -221,7 +224,8 @@ builds, with the delay labeled.
   - Done when: a test replays a recorded SSE capture from M1-2 into the expected states.
   - Notes: follow [ADR-004](DECISIONS.md#adr-004-live-broadcast-mode-data-contract): one
     `match_id` spectate, then the `broadcast_url`; at most three streams; one state per 3 s
-    fragment; reconnect on a dropped stream.
+    fragment; reconnect on a dropped stream. Optional toolkit: `httpx-sse` and `orjson` for the
+    high-throughput SSE stream.
     Pass `None` for sampled stats until 3:00, including net worth. The stream
     provides them earlier, but training has never paired them with those minutes.
     Verify structure state first. Structures account for 12.15% of M2-8's total
@@ -233,6 +237,7 @@ builds, with the delay labeled.
   - Goal: push the live match state, win probability, threats, alerts and items to the browser
     (SSE or WebSocket).
   - Done when: an endpoint test streams a recorded match.
+  - Notes: Optional toolkit: `sse-starlette` for FastAPI `EventSourceResponse`.
 - [x] **M4-5** `ui`: React and TypeScript web app scaffold
   - Goal: a React and TypeScript app in `web/` built with Vite, with lint and
     tests wired into `make check` and CI.
@@ -241,7 +246,8 @@ builds, with the delay labeled.
 - [ ] **M4-6** `ui`: Match setup: Instant Matchup roster picker and live match finder
   - Goal: pick the 12 heroes and your own, or pick a live match from the active list or by `match_id`.
   - Done when: both paths load a match view, with a component test.
-  - Notes: Wire the web app to the FastAPI service here, following the M4-5 scaffold.
+  - Notes: Wire the web app to the FastAPI service here, following the M4-5 scaffold. Optional
+    toolkit: `openapi-fetch` with types generated from FastAPI's `/openapi.json`.
 - [ ] **M4-7** `ui`: Dual-team live scoreboard with Creep Score and hidden farm stats
   - Goal: both teams' CS, CS/min, denies, neutral souls, soul difference against your lane
     opponent, KDA, net worth, objectives and items, with the delay shown.
@@ -249,14 +255,18 @@ builds, with the delay labeled.
   - Notes: neutral souls are not in the live stream (ADR-004). Leave them out unless they are
     derived from `CurrencyChangedEvent`. The delay label is about 35 s, not 2 to 3 minutes.
     Guard against missing or disconnected players. `Scoreboard` assumes 12 rows in fixed order.
+    Optional toolkit: `@tanstack/react-table` and `@number-flow/react`.
 - [ ] **M4-8** `ui`: Win probability display with top factors
   - Goal: current win probability, its trend over the match so far, and the top factors.
   - Done when: a component test renders a recorded state.
+  - Notes: Optional toolkit: `@number-flow/react` for live probability transitions, and `visx` or
+    `recharts` for the trend chart.
 - [ ] **M4-9** `ui`: "Who Counters You" panel with power-spike alerts
   - Goal: ranked threats with reasons, and alerts when a threat spikes.
   - Done when: a component test shows an alert from a recorded spike.
   - Notes: Replace the spike `role="alert"` with a polite live region that announces only
-    new spikes. Announce the Copy button's status in a separate `aria-live` span.
+    new spikes. Announce the Copy button's status in a separate `aria-live` span. Optional toolkit:
+    `motion` for threat reordering/alerts and `@phosphor-icons/react` for icons.
 - [ ] **M4-10** `ui`: Counter-item and next-item panel
   - Goal: recommended items with slot, soul cost, reason tag and `+Win%`.
   - Done when: a component test renders a recorded recommendation.
@@ -305,6 +315,8 @@ points, WPA per player, and a build and CS review.
 - [ ] **M5-6** `ui`: Post-match page
   - Goal: the timeline chart, turning points, WPA table, build review and CS comparison.
   - Done when: a component test renders a recorded match, and screenshots are in the PR.
+  - Notes: Optional toolkit: `visx` or `recharts` for the timeline chart and
+    `@tanstack/react-table` for the WPA table.
 
 ## Milestone 6: Section 3 — Build Playground & Desktop Packaging
 
