@@ -114,16 +114,16 @@ reasons behind it and the enemy threats to your hero.
 Exit criteria: the model beats a draft-only baseline on held-out matches, is calibrated at
 every game phase, and every prediction comes with its top factors and a threat ranking.
 
-- [ ] **M2-1** `ml`: Live-safe snapshot features at time `t`
-  - Goal: `features.snapshot(match_state, t)` from rosters, matchup and synergy priors,
+- [x] **M2-1** `ml`: Live-safe snapshot features at time `t`
+  - Goal: `features.snapshot(match_state, t, priors)` from rosters, matchup and synergy priors,
     economy, items and objectives, using only information up to `t`.
   - Done when: a leakage test shows a snapshot is unchanged when events after `t` change.
   - Notes: Training `Stats` samples arrive every 3–5 minutes, while live data refreshes
-    every 3 seconds. Snapshot at sample times or include `t − stats.sampled_at` as a
-    feature to account for stale samples. Assists are sampled and lack exact event times.
-    The Rejuvenator goes to `team_claimed`, which differed from `team_killed` in about
-    13% of rows in the review sample. **Owner decision pending** on crediting
-    `team_claimed` at the Mid Boss kill time.
+    every 3 seconds. Added per-player `t − stats.sampled_at` and the `at_sample` flag.
+    Assists are sampled and lack exact event times.
+    Credit Mid Boss kills to `team_killed`. Note in the M2-1 PR that this overrides the
+    owner's tentative claim-at-kill default because the eventual claim leaks future data.
+    Exclude Core destruction because it reveals the outcome.
 - [ ] **M2-2** `ml`: Training dataset builder
   - Goal: snapshots at fixed intervals (`t = 0` draft, then every minute) for many matches,
     split by match and by patch so no match is in two splits.
@@ -145,6 +145,8 @@ every game phase, and every prediction comes with its top factors and a threat r
   - Goal: rank enemy heroes by threat to a given hero from counter stats and their live
     economy and items, with a one-line reason each.
   - Done when: tests on fixed states check the order and reasons.
+  - Notes: **Owner decision pending** between lane counters (`same_lane_filter=True`)
+    and whole-match counters.
 - [ ] **M2-7** `ml`: Enemy power-spike detector
   - Goal: flag when a top threat completes a major item or pulls ahead in souls.
   - Done when: tests fire on a fixture timeline at the right times and not otherwise.
@@ -164,6 +166,8 @@ Exit criteria: for any state, the engine returns ranked affordable items with re
   - Goal: for each affordable candidate item, the modeled win probability change of adding it
     to the current snapshot; returns slot, soul cost, reason tags and `+Win%`.
   - Done when: tests check affordability, ownership and slot rules, and ordering by `+Win%`.
+  - Notes: Expose item WPA `min_bought_at_s`, `max_bought_at_s` and `bucket` parameters
+    for game-time `+Win%`.
 - [ ] **M3-3** `ml`: Counter-item plan for 0:00 Instant Matchup Mode
   - Goal: a short buy order against the enemy roster at draft time, before any live data.
   - Done when: a fixture roster returns a plan with reasons, under a test.
@@ -172,6 +176,8 @@ Exit criteria: for any state, the engine returns ranked affordable items with re
     popularity and fit against the enemy roster's threat tags; return the in-game Build ID,
     fit score, rationale, ability order and item path.
   - Done when: tests on recorded builds check the ranking and that Build IDs pass through.
+  - Notes: `Build.ability_order` mixes unlock and point-spend events. Keep
+    `(ability_id, currency_type)` pairs to distinguish them.
 
 ## Milestone 4: Section 1 MVP — Live In-Game Companion Web App
 

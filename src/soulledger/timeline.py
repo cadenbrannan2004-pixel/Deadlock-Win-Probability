@@ -4,6 +4,7 @@ from bisect import bisect_right
 from collections import Counter
 from collections.abc import Collection, Iterable, Mapping
 from dataclasses import dataclass
+from datetime import datetime
 from operator import attrgetter
 from typing import TYPE_CHECKING, Any
 
@@ -37,6 +38,7 @@ class PlayerState:
 class Objective:
     destroyed_at: int
     name: str
+    claimed_by: str | None = None
 
 
 @dataclass(frozen=True)
@@ -49,6 +51,7 @@ class TeamState:
 @dataclass(frozen=True)
 class MatchState:
     match_id: int
+    start_time: int
     time_s: int
     players: tuple[PlayerState, ...]
     teams: tuple[TeamState, ...]
@@ -69,7 +72,7 @@ ARRAYS = {
         "assists",
     ),
     "objectives": ("destroyed_time_s", "team_objective", "team"),
-    "mid_boss": ("destroyed_time_s", "team_killed"),
+    "mid_boss": ("destroyed_time_s", "team_killed", "team_claimed"),
 }
 
 
@@ -84,9 +87,9 @@ def _objectives(row: Row) -> dict[str, list[Objective]]:
         if when:  # Zero denotes a structure still standing.
             attacker = {"Team0": "Team1", "Team1": "Team0"}[owner]
             destroyed[attacker].append(Objective(when, name))
-    for when, killer in _events(row, "mid_boss"):
+    for when, killer, claimant in _events(row, "mid_boss"):
         if when:
-            destroyed[killer].append(Objective(when, "MidBoss"))
+            destroyed[killer].append(Objective(when, "MidBoss", claimant))
     for events in destroyed.values():
         events.sort()
     return destroyed
@@ -104,6 +107,12 @@ class Timeline:
             raise ValueError("Expected one match with 12 distinct slots, six per team")
 
         self.match_id = roster[0]["match_id"]
+        start = roster[0]["start_time"]
+        if isinstance(start, datetime):
+            if start.utcoffset() is None:
+                raise ValueError("start_time must be timezone-aware")
+            start = int(start.timestamp())
+        self.start_time = start
         self._objectives = _objectives(roster[0])
         self._roster = [(r["player_slot"], r["team"], r["hero_id"]) for r in roster]
         self._samples: dict[int, list[Stats]] = {}
@@ -168,14 +177,16 @@ class Timeline:
             teams.append(
                 TeamState(team, sum(worth) if len(worth) == 6 else None, events)
             )
-        return MatchState(self.match_id, t, tuple(players), tuple(teams))
+        return MatchState(
+            self.match_id, self.start_time, t, tuple(players), tuple(teams)
+        )
 
 
 def load_match(
     db: "DuckDBPyConnection", match_id: int, *, item_ids: Collection[int]
 ) -> Timeline:
     """Load only roster and timeline columns from the M1-4 database."""
-    columns = ["match_id", "player_slot", "team", "hero_id"]
+    columns = ["match_id", "start_time", "player_slot", "team", "hero_id"]
     columns.extend(
         f"{group}.{field}" for group, fields in ARRAYS.items() for field in fields
     )

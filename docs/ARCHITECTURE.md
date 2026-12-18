@@ -273,7 +273,7 @@ works. The test match was simply a live match the Watch tab did not list.
 A feature computed for game time `t` may use only information observable at or before `t`:
 the 12 heroes, items bought by `t`, souls, kills, objectives and stats up to `t`. Never the
 match result, final stats, or anything later in the match. One function,
-`features.snapshot(match_state, t)`, builds the feature row for all three uses:
+`features.snapshot(match_state, t, priors)`, builds the feature row for all three uses:
 
 - **Training and post-match** replay a finished match and take snapshots at many `t`.
 - **Live** builds one snapshot from the latest live state.
@@ -295,7 +295,7 @@ team. Only the loader uses DuckDB. The live adapter can construct the same immut
 dataclasses directly.
 
 `state_at(t)` takes non-negative game seconds and returns a `MatchState` with match ID,
-time, slot-ordered players and teams in Team0, Team1 order. Snapshots can be requested
+Unix start time, elapsed game seconds, slot-ordered players and teams in Team0, Team1 order. Snapshots can be requested
 in any order. They exclude the final result, duration, future sale times and future
 samples (ADR-003).
 
@@ -315,7 +315,51 @@ samples (ADR-003).
   Its ordered `destroyed` events use the match-wide arrays once. Structures belong to
   the defending team, so the opponent gets credit. Destruction time zero means still
   standing. Mid Boss credit uses `team_killed` at destruction. The export has no
-  separate claim timestamp, so the snapshot omits `team_claimed`.
+  separate claim timestamp. The Mid Boss event carries `team_claimed` as `claimed_by`
+  for replay. Live-safe features ignore this field.
+
+### Snapshot features (M2-1)
+
+Build reference data once with `features.build_priors(client, state.start_time, assets)`.
+Use a catalog appropriate to the match patch. Pass the result to
+`features.snapshot(timeline.state_at(t), t, priors)`. The snapshot performs no I/O.
+The timeline accepts Unix seconds or timezone-aware datetimes for match start.
+Snapshots require matching game times and reject future stat samples and objectives.
+The result is an
+ordered dictionary of 68 fixed columns plus one per selectable hero (112 with 44 heroes). Team indices are 0 and 1.
+Every difference subtracts Team1 from Team0.
+
+| Count | Features |
+|---|---|
+| 1 | `time_s` in game seconds |
+| 44 | `hero_<id>` in ascending selectable hero ID order. +1 for Team0, −1 for Team1, 0 when absent. Pin the catalog across splits and serving. |
+| 3 | `counter_rate` and one `synergy_rate` per team |
+| 13 | Twelve `sample_age_s` values in roster order and `at_sample`, 1 only when all twelve samples are at `t` |
+| 3 | `team0_net_worth`, `team1_net_worth` and `net_worth_diff` |
+| 24 | Each team's CS, denies, neutral kills, level, assists, kills, deaths and `kd` (kills minus deaths), plus eight differences |
+| 12 | Each team's guardians, walkers, barracks, shrines, titans and Mid Boss counts through `t` |
+| 12 | Each team's held item counts for tiers 1–5 and `item_souls`. Count tier 5 items but exclude their 9999 placeholder from souls. |
+
+Kills and deaths use exact events. Sample age is `t − sampled_at`. Stats such as
+assists are carried forward until the next sample. Missing samples yield `None` for
+their ages and affected team totals and differences. This includes draft, when
+observed event counts start at zero. Unavailable neutral kills remain unknown.
+
+**Prior cutoff.** The helper uses the 14 complete UTC days before the supplied cutoff's
+date. Both M1-6 requests use the same inclusive last Unix second, Normal games, all
+lanes and at least 20 matches. Cache the two responses on disk indefinitely and reuse
+the computed rates by API base URL, resolved cache directory and UTC day. The snapshot rejects any window ending
+at or after the match start, even for late-game snapshots. Counter rates average
+available Team0-versus-Team1 pairs (up to 36). Synergy averages available unordered
+pairs per team (up to 15). Each pair contributes its own wins divided by games with
+equal weight. No observations yields `None`.
+
+**Objective leakage.** `CREDIT_MID_BOSS_CLAIM_AT_KILL` defaults to false. Credit
+the killing team at destruction, the event available live. The Rejuvenator can remain
+contested for 6–15 seconds or longer. The claimant differed from the killer in 9.3%
+of reviewed rows. Crediting the claimant at kill time would reveal a later outcome.
+Core destruction was observed only in the final second or at match end, so it stays
+in the replay and is excluded from the feature vector as an outcome proxy.
 
 ## Dual-mode live companion
 
@@ -343,7 +387,7 @@ the last known state.
 | `assets.py` | Implemented (M1-3) | Typed hero, item and build tag lookups over the REST client cache. |
 | `api.py` | Implemented (M1-1) | `DeadlockAPIClient`: one `httpx` client for the REST API. `get_json()` caches responses on disk in `CACHE_DIR` (key: base URL, path and the sorted query, including any query string written into the path, never the API key; per-call `ttl_s`, where `None` never expires and `<= 0` skips the cache; JSON `null` is cached too), retries transport errors, 429 and 5xx (honouring `Retry-After`, else exponential backoff, capped by `max_backoff_s`), paces calls with `min_interval_s`, and raises `DeadlockAPIError` / `RateLimitError`. `stream()` opens uncached streaming GETs such as the live SSE query, with no read timeout by default so idle SSE connections stay open. The API key is sent only in the `X-API-KEY` header. Game assets and analytics share this client. |
 | `analytics.py` | Implemented (M1-6) | Cached hero counters, synergy, experimental item WPA, community builds and build statistics. |
-| `features.py` | Stub (M2) | Live-safe `snapshot(match_state, t)`: roster, matchup and synergy priors, economy, items, objectives. |
+| `features.py` | Implemented (M2-1) | Team0 snapshot features with pre-match priors, economy, sample ages, items and objectives. |
 | `train_win_model.py` | Stub (M2) | Trains and calibrates the win probability model; writes artifacts to `models/`. |
 | `explain.py` | Stub (M2) | SHAP explanations of a prediction and the "Who Counters You" threat ranker. |
 | `recommender.py` | Stub (M3) | Counter-item recommender (`+Win%` per candidate item, reason tags) and community build ranker. |
