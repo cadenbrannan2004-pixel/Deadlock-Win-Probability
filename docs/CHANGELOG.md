@@ -31,6 +31,10 @@ Do not edit between the markers.
 
 ### Milestone 2: Win Probability, Threat & Explainability Engine
 
+- M2-6: added `threats.rank_threats` for either team's view of all six enemies.
+  It combines whole-match history with current net worth and held item value,
+  reports the score breakdown and gives one reason per enemy. Recorded the
+  owner's decision in ADR-009 and checked the ranking against replay deaths.
 - M2-5: added `explain.top_factors` for either team's view of a prediction.
   It groups LightGBM contributions, describes the observed values and reports
   which team each factor favors. The base, displayed factors and remainder

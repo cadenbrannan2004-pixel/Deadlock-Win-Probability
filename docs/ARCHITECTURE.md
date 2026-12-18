@@ -19,7 +19,7 @@ Module names are relative to the `soulledger` package (`src/soulledger/`).
                  features (live-safe snapshots at time t) ◀───────────────────────┤
                     │                    │                                        │
                     ▼                    ▼                                        │
-       train_win_model           explain (SHAP, threats)                          │
+       train_win_model           explain (SHAP), threats                          │
           └──▶ models/                   │                                        │
                     └──────────┬─────────┘                                        │
                                ▼                                                  │
@@ -699,6 +699,69 @@ at the median and 0.65 ms at the 95th percentile, excluding snapshot constructio
 | Draft | 1,000 | 892 | 739 / 892 | 535 | 4 |
 | Later | 4,779 | 2,511 | 2,159 / 2,511 | 712 | 6 |
 
+### Who Counters You (M2-6)
+
+`threats.rank_threats(state, hero_id, priors)` takes a point-in-time
+`MatchState` and the same `features.build_priors` result as the win model.
+The selected hero must identify one player on either team. The six `Threat`
+records include hero ID, slot, total score, three component scores, observed
+values, a reason kind and a line of text. Higher scores rank first, with ties
+ordered by hero ID then slot. Scores are relative ranking points. They have
+no probability interpretation.
+
+The score sums three terms with hand-chosen weights and thresholds.
+
+- **Matchup.** At hero select this is the entire score. Use the enemy's
+  whole-match win rate `r` against the selected hero over the preceding 14
+  complete UTC days ([ADR-009](DECISIONS.md#adr-009-whole-match-counters-for-threat-ranking)).
+  Keep the count `n` from the existing counter response. Look up
+  `(enemy_hero_id, selected_hero_id)` because the first hero earns the wins.
+  Missing pairs or fewer than 100 games contribute zero. Otherwise use
+  `100 × (r − 0.5) × n / (n + 2000)`. Adding 1,000 wins and 1,000 losses
+  pulls small samples toward even.
+- **Economy.** Compare the latest known net worth to the median of the six
+  enemies. Divide the difference by the larger of that median and 5,000
+  souls, clamp to ±0.5 and multiply by 20. The floor limits early swings
+  and the cap limits this term to ±10 points.
+- **Items.** Use the same comparison for each enemy's total held item prices
+  with weight 10 (±5 points). The smaller weight reflects overlap with net
+  worth. Count only current inventory, excluding the tier 5 price placeholder
+  of 9,999. An item price says nothing about a specific counter effect.
+
+Both live terms are zero at draft. Later, a missing stat sample disables the
+economy term for all six, and an unknown item ID disables the item term for
+all six. Each signal can still be used independently. Future samples and prior
+windows that reach match start are rejected. The ranker needs no neutral kills.
+
+The reason describes the largest positive component worth at least one point.
+A matchup must also score above at least one other enemy's matchup. Report
+the observed win rate and count or the observed resource value. If nothing
+qualifies, say so and flag insufficient matchup history where applicable.
+
+#### Replay check
+
+For every player in the 11,651 M2-8 test matches, rank the enemies at draft,
+15:00 and 25:00 while the match is still running. Skip the two ambiguous
+selections in one match with the same hero on both teams. For each death
+credited to an enemy in the next five minutes, look up the killer's slot in
+that earlier list. Count repeated deaths separately. The table shows the
+share of those kills credited to the first enemy or the first three together.
+A random order averages 16.67% and 50%, respectively.
+
+| At | Matches | Enemy kills | First | First three | First by matchup alone | First by net worth alone | First by both live terms |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Draft | 11,651 | 75,330 | 15.69% | 49.27% | 15.69% | — | — |
+| 15:00 | 11,566 | 130,626 | 22.05% | 57.00% | 14.97% | 24.05% | 24.41% |
+| 25:00 | 11,032 | 118,458 | 23.40% | 58.20% | 16.60% | 25.20% | 25.10% |
+
+The draft ranking fell below chance on this measure. Later, kill share
+decreased at each successive rank, but either live comparison alone picked
+the killer more often than the combined score. Whole-match results added no
+demonstrated benefit for predicting kill credit. This check covers two UTC
+dates and misses assists, positioning and threats that force retreats.
+It measures who got credit given a death, with no adjustment for who shared a
+lane. We did not fit the weights to these outcomes.
+
 ## Dual-mode live companion
 
 | | 0:00 Instant Matchup Mode | Live Broadcast Mode |
@@ -729,7 +792,8 @@ the last known state.
 | `features.py` | Implemented (M2-1, M2-8) | Team0 snapshot features with pre-match priors, economy, sample ages, items and objectives. |
 | `baseline.py` | Implemented (M2-3) | Draft-only logistic regression baseline at `t = 0`, its metrics and a JSON model loader. |
 | `train_win_model.py` | Implemented (M2-4, M2-8) | Fits, calibrates, evaluates and loads the LightGBM win model. |
-| `explain.py` | Implemented (M2-5) | Grouped TreeSHAP factors for either team. The threat ranker is planned for M2-6. |
+| `explain.py` | Implemented (M2-5) | Grouped TreeSHAP factors for either team. |
+| `threats.py` | Implemented (M2-6) | Six enemies ranked for one hero, with score components and reasons. |
 | `recommender.py` | Stub (M3) | Counter-item recommender (`+Win%` per candidate item, reason tags) and community build ranker. |
 | `service/app.py` | Stub (M4) | FastAPI app: matchup, prediction, threats, items, builds, and post-match endpoints. |
 | `service/live.py` | Stub (M4) | Live adapter: polls active matches, reads the SSE stream, keeps the match state current. |

@@ -318,3 +318,25 @@ on each evaluation split as the draft benchmark.
 Retrain before serving with the new schema. The previous booster requires three
 extra keys and fails the catalog check. Keep measuring draft performance separately
 so changes at 0:00 remain visible even when full-game metrics improve.
+
+## ADR-009: Whole-match counters for threat ranking
+
+**Status:** Accepted
+**Date:** 2026-12-18
+
+### Context
+
+"Who Counters You" ranks all six enemies at hero select, before lanes are
+known. Players keep using the list after they leave their lanes.
+
+### Decision
+
+The owner chose whole-match results for M2-6. Use `hero_counter_stats` with
+`same_lane_filter=False` throughout the match. Look up each enemy's wins
+against the selected hero in the same pre-match window as the win model.
+
+### Consequences
+
+Both modes can use the same history without inferring lanes. The win rate
+describes which team won when the heroes faced each other. It cannot isolate
+a lane advantage or predict who will land a killing blow.

@@ -158,6 +158,8 @@ def test_prior_builder_uses_completed_days_and_cache(tmp_path, priors):
         assert len(requests) == 2
         assert prior.hero_ids == (1, 20)
         assert prior.window_end == 1797465599
+        assert prior.counter_matches[20, 66] == 89681
+        assert requests[0].url.params["same_lane_filter"] == "false"
         assert prior.counters[20, 66] == pytest.approx(43479 / 89681)
         assert prior.synergy[1, 2] == pytest.approx(100279 / 180492)
         for request in requests:
@@ -172,6 +174,7 @@ def test_prior_builder_uses_completed_days_and_cache(tmp_path, priors):
     ) as other:
         cached = build_priors(other, 1797531405, assets)
         assert cached.counters is prior.counters
+        assert cached.counter_matches is prior.counter_matches
         assert cached.synergy is prior.synergy
     with DeadlockAPIClient(
         cache_dir=tmp_path / "other", transport=httpx.MockTransport(replay)

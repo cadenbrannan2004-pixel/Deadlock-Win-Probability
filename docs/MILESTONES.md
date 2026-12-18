@@ -153,12 +153,13 @@ every game phase, and every prediction comes with its top factors and a threat r
   - Notes: Share `WinModel`'s vector validation and feature ordering with
     `explain.py` so scoring and explanations use the same inputs. Prefer LightGBM's
     built-in `pred_contrib=True` TreeSHAP before adding `shap`.
-- [ ] **M2-6** `ml`: "Who Counters You" threat ranker
+- [x] **M2-6** `ml`: "Who Counters You" threat ranker
   - Goal: rank enemy heroes by threat to a given hero from counter stats and their live
     economy and items, with a one-line reason each.
   - Done when: tests on fixed states check the order and reasons.
-  - Notes: **Owner decision pending** between lane counters (`same_lane_filter=True`)
-    and whole-match counters.
+  - Notes: The owner chose whole-match counters (`same_lane_filter=False`) from
+    hero select onward. See [ADR-009](DECISIONS.md#adr-009-whole-match-counters-for-threat-ranking)
+    and [the ranking and replay check](ARCHITECTURE.md#who-counters-you-m2-6).
 - [ ] **M2-7** `ml`: Enemy power-spike detector
   - Goal: flag when a top threat completes a major item or pulls ahead in souls.
   - Done when: tests fire on a fixture timeline at the right times and not otherwise.
@@ -217,7 +218,8 @@ builds, with the delay labeled.
     counter-item plan and the ranked builds.
   - Done when: endpoint tests on a fixture roster pass.
   - Notes: decide how to ship the trained model. Git ignores `models/`, so a fresh
-    clone has no model file.
+    clone has no model file. Load the win model once and pass it to
+    `explain.top_factors`. The default reloads it from disk on every call.
 - [ ] **M4-3** `api`: Live adapter for active matches and the SSE stream
   - Goal: `soulledger.service.live` follows one match, keeps its match state current, reports the
     data's delay, and falls back to Instant Matchup Mode if the match is lost.
@@ -261,7 +263,12 @@ builds, with the delay labeled.
     Always show `favors` beside each factor's text, even when the model favors
     the team behind on that stat. Allow fewer than three factors or none.
   - Done when: a component test renders a recorded state.
-  - Notes: Optional toolkit: `@number-flow/react` for live probability transitions, and `visx` or
+  - Notes: Show an "other factors" line using `Explanation.other`. Its magnitude
+    exceeded the top reason in 31% of snapshots from minute 25 onward, 18% at
+    minutes 10–24, 5% at minutes 1–9 and 1% at draft. At 40:00 in one game,
+    the shown reasons favored your team while the model favored the enemy.
+    Consider calling tiny soul leads "about even".
+    Optional toolkit: `@number-flow/react` for live probability transitions, and `visx` or
     `recharts` for the trend chart.
 - [ ] **M4-9** `ui`: "Who Counters You" panel with power-spike alerts
   - Goal: ranked threats with reasons, and alerts when a threat spikes.
