@@ -8,6 +8,7 @@ Managed by `.github/workflows/bible-post-merge.yml` via `scripts/sync_bible.py -
 Do not edit between the markers.
 
 <!-- PR-LOG:START -->
+- #16: [Document the optional toolkit](https://github.com/cadenbrannan2004-pixel/Soul-Ledger/pull/16), merged 2026-12-18
 - #17: [M2-5: Explain win predictions with grouped model contributions](https://github.com/cadenbrannan2004-pixel/Soul-Ledger/pull/17), merged 2026-12-18
 - #15: [M2-8: Retrain the win model on live-available inputs and seven days of matches](https://github.com/cadenbrannan2004-pixel/Soul-Ledger/pull/15), merged 2026-12-18
 - #14: [M2-4: Calibrated time-series win probability model](https://github.com/cadenbrannan2004-pixel/Soul-Ledger/pull/14), merged 2026-12-18
