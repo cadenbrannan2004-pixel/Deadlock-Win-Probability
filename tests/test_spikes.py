@@ -69,10 +69,10 @@ def test_cooldown_and_no_delayed_alert_for_suppressed_purchase(match_rows, prior
 def state(match_rows, priors):
     base = Timeline(match_rows, item_ids=priors.items).state_at(70)
 
-    def at(t, lead=0, items=(), rival=0):
+    def at(t, lead=0, items=(), rival=0, base_worth=20000):
         players = []
         for player in base.players:
-            worth = 20000 + {7: lead, 8: rival}.get(player.slot, 0)
+            worth = base_worth + {7: lead, 8: rival}.get(player.slot, 0)
             stats = replace(player.stats, sampled_at=t, net_worth=worth)
             held = {7: items, 8: (104,) if rival else ()}
             players.append(
@@ -85,19 +85,19 @@ def state(match_rows, priors):
 
 def test_lead_crossing_with_hysteresis_and_simultaneous_item(state, priors):
     watch = detector(priors)
-    assert watch.update(state(180, 6399)) == []
-    assert watch.update(state(183, 6400, (103,))) == [
+    assert watch.update(state(180, 4999)) == []
+    assert watch.update(state(183, 5000, (103,))) == [
         Spike(183, 27, 7, "item", "Haze finished Leech.", item_ids=(103,)),
         Spike(
             183,
             27,
             7,
             "souls",
-            "Haze leads three teammates by at least 6,400 souls.",
-            soul_lead=6400,
+            "Haze is about 5,000 souls ahead of a typical player on the enemy team.",
+            soul_lead=5000,
         ),
     ]
-    for t, lead in [(186, 6399), (189, 6800), (192, 3201), (195, 7000), (198, 3200)]:
+    for t, lead in [(186, 4999), (189, 6800), (192, 2501), (195, 7000), (198, 2500)]:
         assert watch.update(state(t, lead)) == []
     assert watch.update(state(201, 7200))[0].soul_lead == 7200
 
@@ -172,3 +172,43 @@ def test_new_major_item_while_worth_is_unknown(match_rows, priors):
     assert watch.update(replay.state_at(0)) == []
     assert watch.update(replay.state_at(12))[0].text == "Haze finished Leech."
     assert watch.update(replay.state_at(15)) == []
+
+
+def test_lead_floor_and_moving_threshold_do_not_repeat_alert(state, priors):
+    watch = detector(priors)
+    assert watch.update(state(180, 3199, base_worth=8000)) == []
+    assert watch.update(state(183, 3200, base_worth=8000))[0].soul_lead == 3200
+    # At 32,000 the current half-threshold exceeds the entire original lead.
+    # A rise and fall of the team's wealth must not re-arm that lead.
+    for t, worth in [(186, 32000), (189, 10000), (192, 32000)]:
+        assert watch.update(state(t, 3200, base_worth=worth)) == []
+    assert watch.update(state(195, 8000, base_worth=32000)) == []
+    assert watch.update(state(198, 1600, base_worth=32000)) == []
+    assert watch.update(state(201, 7999, base_worth=32000)) == []
+    assert watch.update(state(204, 8000, base_worth=32000))[0].soul_lead == 8000
+
+
+def test_lead_text_rounds_but_structured_value_is_exact(state, priors):
+    watch = detector(priors)
+    assert watch.update(state(180)) == []
+    current = state(183, 12463)
+    # Three enemies have 20,000, two have 20,001 and Haze has 32,463.
+    players = list(current.players)
+    for i in (7, 8):
+        players[i] = replace(
+            players[i], stats=replace(players[i].stats, net_worth=20001)
+        )
+    (alert,) = watch.update(replace(current, players=tuple(players)))
+    assert alert.soul_lead == 12462.5
+    assert (
+        alert.text
+        == "Haze is about 12,500 souls ahead of a typical player on the enemy team."
+    )
+
+
+def test_three_items_in_one_alert(state, priors):
+    watch = detector(priors)
+    assert watch.update(state(180)) == []
+    (alert,) = watch.update(state(183, items=(103, 104, 105)))
+    assert alert.item_ids == (103, 104, 105)
+    assert alert.text == "Haze finished Leech, Silencer and Ricochet."

@@ -820,8 +820,8 @@ Create one `spikes.SpikeDetector(hero_id, priors, assets.heroes)` per
 match and selected hero. Pass successive `MatchState` objects to
 `update(state)`. Each returned `Spike` carries the enemy hero ID and slot,
 observation time in game seconds, kind, text, and either the completed
-item IDs or the soul lead in whole souls. The detector uses the current
-first enemy from `threats.rank_threats`. It observes all six enemies, so
+item IDs or the exact soul lead. The detector uses the current first
+enemy from `threats.rank_threats`. It observes all six enemies, so
 entering first place cannot trigger an old purchase or lead. The historical
 “Counters you” tag has no role in deciding who can trigger an alert.
 
@@ -831,10 +831,14 @@ entering first place cannot trigger an old purchase or lead. The historical
   upgrade counts even if it consumes a component. Group simultaneous
   completions into one alert. After an item alert, suppress further item
   alerts for that enemy for 240 seconds. Suppressed events never queue.
-- **Souls.** Alert when the enemy reaches 6,400 souls above the median net
-  worth of the six enemies. Require the lead to fall to 3,200 or less before
-  another crossing can alert. A player this far above the median leads at
-  least three teammates by that much. Both alert kinds can fire together.
+- **Souls.** Measure the enemy's lead over the median net worth of the six
+  enemies. Alert at the larger of 3,200 souls and 25% of that median. Store
+  half the threshold at the crossing. To re-arm, the lead must fall to or
+  below both that stored value and half the current threshold. A rising
+  threshold alone can never re-arm an unchanged lead. The message rounds to
+  the nearest hundred. `soul_lead` keeps the exact difference, including a
+  half soul when the two middle values average to a fraction. Both kinds
+  of alert can fire together.
 
 Feed complete inventories in chronological order. On join or reconnect,
 establish a baseline without sending historical alerts. Call `reset()`
@@ -853,44 +857,68 @@ the 12 players in slot order, one player per match. On the first 500,
 alerting for every new major item among the first two threats averaged
 8.14 item alerts per player per match. Restricting this to first place
 gave 4.61. Cooldowns of 120, 240 and 360 seconds gave 4.12, 3.39 and
-2.90 respectively. Soul thresholds of 3,200, 4,800 and 6,400 with a
-half-threshold reset gave 1.13, 0.85 and 0.64. We chose 240 seconds and
-a lead worth one major item to target about four alerts per match.
+2.90 respectively. We chose 240 seconds to keep the overall average
+near four alerts per player per match.
+
+A fixed 6,400-soul lead missed most early advantages. With a 3,200-soul
+floor, thresholds of 20%, 25% and 30% gave 0.82, 0.67 and 0.52 soul alerts
+per match on those 500 matches. We chose 25% to stay closest to the old
+volume (0.64) while recognizing earlier leads.
 
 On the other 1,000 matches we checked every three seconds from draft to
 just before match end (741,668 states). A second pass with only draft,
 enemy tier 4 purchases and stat sample times rounded up to the same ticks
 (25,905 states) produced identical alerts in all 1,000 matches.
 
+| Soul rule | Alerts | Before 20:00 | Median time |
+|---|---:|---:|---:|
+| Fixed 6,400 | 642 | 37 (5.8%) | 30:00 |
+| 25% with floor, reset at half the current threshold | 708 | 323 (45.6%) | 20:00 |
+| 25% with floor, reset also capped at half the original threshold | 701 | 323 (46.1%) | 20:00 |
+
 | Kind | Alerts | Per player per match | Before 10:00 | 10:00–24:59 | From 25:00 | Median time |
 |---|---:|---:|---:|---:|---:|---:|
 | Item | 3,300 | 3.30 | 6 | 1,127 | 2,167 | 28:06 |
-| Souls | 642 | 0.64 | 1 | 160 | 481 | 30:00 |
-| Both kinds combined | 3,942 | 3.94 | 7 | 1,287 | 2,648 | 28:12 |
+| Souls | 701 | 0.70 | 25 | 464 | 212 | 20:00 |
+| Both kinds combined | 4,001 | 4.00 | 31 | 1,591 | 2,379 | 26:45 |
 
 The median was four alerts per match, the 90th percentile seven and the
-maximum twelve. There were 42 matches with none. Recorded net worth updates
+maximum eleven. There were 31 matches with none. Recorded net worth updates
 only every three to five minutes, so actual broadcast timing and counts may
 differ even when checking the replay every three seconds.
 
-**Does the enemy become more dangerous?** For each alert with net worth
-and three minutes remaining, compare the chance that the enemy kills the
-selected hero in that interval with unflagged first-place enemies in other
-matches. Match on the nearest 30-second checkpoint and within 1,000 souls
-of net worth. Require three minutes remaining for controls and exclude
-enemies flagged in the preceding three minutes. Average the controls for
-each alert, then weight each matched alert equally.
+**How dangerous was the flagged enemy?** For alerts with a full three
+minutes on both sides, count whether that enemy killed the selected player
+at least once in each interval. For comparison, average that same yes/no
+outcome over the other five enemies in the same match after the alert.
+The item alerts were identical under both soul rules.
+
+| Alert | Cases | Flagged enemy before | Flagged enemy after | Other enemy after, average |
+|---|---:|---:|---:|---:|
+| Item | 2,861 | 16.18% | 12.93% | 8.41% |
+| Souls, old fixed threshold | 554 | 21.12% | 14.80% | 7.40% |
+| Souls, new relative threshold | 664 | 23.34% | 14.91% | 8.40% |
+
+**Does the alert add information beyond rank and wealth?** Compare the next
+three minutes with unflagged first-place enemies in other matches. Match
+on the nearest 30-second checkpoint and within 1,000 souls of net worth.
+Require three minutes remaining for both groups and exclude controls
+flagged in the preceding three minutes. Average the controls for each
+alert, then weight each matched alert equally.
 
 | Alerts | Matched / eligible | Flagged | Controls |
 |---|---:|---:|---:|
-| Item | 2,792 / 2,861 | 12.75% | 12.43% |
-| Souls | 546 / 554 | 15.02% | 15.94% |
-| All | 3,338 / 3,415 | 13.12% | 13.00% |
+| Item | 2,794 / 2,861 | 12.74% | 12.32% |
+| Souls | 658 / 664 | 15.05% | 14.82% |
+| All | 3,452 / 3,525 | 13.18% | 12.79% |
 
-The tiny overall difference and opposite directions by kind give little
-evidence of additional kill risk. These alerts report observed changes.
-The comparison can reuse controls, omits assists and does not account for
-hero roles or proximity. No API or UI integration is included in M2-7.
+The flagged enemy killed the player more often than a typical opponent
+in that match, but about as often as similarly rich first-place enemies.
+Kill rates were lower after alerts than before them. Treat alerts as news
+about a dangerous enemy's equipment or wealth. These results give little
+support for predicting a jump in short-term kill risk. The comparison
+can reuse controls, omits assists and does not account for hero roles or
+proximity. No API or UI integration is included in M2-7.
 
 ## Dual-mode live companion
 

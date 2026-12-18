@@ -153,7 +153,7 @@ hand. CI fails if it is stale.
 | `src/soulledger/service/__init__.py` | 0 | stub |
 | `src/soulledger/service/app.py` | 0 | stub |
 | `src/soulledger/service/live.py` | 0 | stub |
-| `src/soulledger/spikes.py` | 128 | implemented |
+| `src/soulledger/spikes.py` | 145 | implemented |
 | `src/soulledger/threats.py` | 147 | implemented |
 | `src/soulledger/timeline.py` | 179 | implemented |
 | `src/soulledger/train_win_model.py` | 253 | implemented |
@@ -175,13 +175,13 @@ hand. CI fails if it is stale.
 | `tests/test_ingest.py` | 10 |
 | `tests/test_probe_live_api.py` | 13 |
 | `tests/test_snapshot_assets.py` | 1 |
-| `tests/test_spikes.py` | 9 |
+| `tests/test_spikes.py` | 12 |
 | `tests/test_sync_bible.py` | 24 |
 | `tests/test_threats.py` | 12 |
 | `tests/test_timeline.py` | 14 |
 | `tests/test_train_win_model.py` | 6 |
 
-178 tests in 16 files.
+181 tests in 16 files.
 
 ### Milestone progress (`docs/MILESTONES.md`)
 
