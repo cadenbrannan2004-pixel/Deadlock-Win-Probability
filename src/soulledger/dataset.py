@@ -19,8 +19,11 @@ MAX_MATCH_SECONDS = 90 * 60
 CHUNK_ROWS = 8192
 
 # Select whole matches before limiting. The label stays in this metadata query.
+# Matches with a hero outside the catalog are dropped (and counted) before the limit and
+# the split boundaries, so a new hero clustered in recent games cannot shrink the test split.
 _MATCHES = """
-SELECT match_id, floor(min(epoch(start_time)))::BIGINT, min(duration_s), min(winning_team) = 'Team0'
+SELECT match_id, floor(min(epoch(start_time)))::BIGINT, min(duration_s), min(winning_team) = 'Team0',
+       count(*) FILTER (NOT bool_and(list_contains($heroes, hero_id))) OVER ()
 FROM match_player
 GROUP BY match_id
 HAVING count(*) = 12 AND count(DISTINCT player_slot) = 12
@@ -29,8 +32,9 @@ HAVING count(*) = 12 AND count(DISTINCT player_slot) = 12
    AND count(duration_s) = 12 AND min(duration_s) = max(duration_s) AND min(duration_s) > 60
    AND count(winning_team) = 12 AND min(winning_team) = max(winning_team)
    AND min(winning_team) IN ('Team0', 'Team1')
-   AND max(epoch(start_time)) <= (SELECT max(hi) - 1 FROM loaded_files) - ?
-ORDER BY 2 DESC, match_id DESC LIMIT ?
+   AND max(epoch(start_time)) <= (SELECT max(hi) - 1 FROM loaded_files) - $buffer
+QUALIFY bool_and(list_contains($heroes, hero_id))
+ORDER BY 2 DESC, match_id DESC LIMIT $limit
 """
 
 
@@ -101,14 +105,14 @@ def build_dataset(
     """Write bounded Parquet chunks, then combine them into one training file."""
     if limit is not None and limit < 1:
         raise ValueError("limit must be positive")
-    matches = {
-        mid: (start, duration, won)
-        for mid, start, duration, won in db.execute(
-            _MATCHES, [MAX_MATCH_SECONDS, limit]
-        ).fetchall()
-    }
-    if not matches:
+    heroes = sorted(h.id for h in assets.heroes.by_id.values() if h.selectable)
+    selected = db.execute(
+        _MATCHES, {"heroes": heroes, "buffer": MAX_MATCH_SECONDS, "limit": limit}
+    ).fetchall()
+    if not selected:
         raise ValueError("No complete matches with more than 60 seconds")
+    matches = {mid: (start, duration, won) for mid, start, duration, won, _ in selected}
+    unknown_heroes = selected[0][4]
     valid, test = _boundaries([start for start, _, _ in matches.values()])
     counts = dict.fromkeys(("train", "valid", "test"), 0)
     output.parent.mkdir(parents=True, exist_ok=True)
@@ -117,17 +121,12 @@ def build_dataset(
         chunks = Path(work) / "chunks"
         chunks.mkdir()
         rows = []
-        n = unknown_heroes = 0
+        n = 0
         # Keep the read cursor open while writing chunks on a second connection.
         with db.cursor() as writer:
             for replay in _replays(db, list(matches), assets):
                 start, duration, won = matches[replay.match_id]
                 priors = build_priors(client, start, assets)
-                # snapshot() raises on these for serving; one stale roster must not abort a build.
-                heroes = {p.hero_id for p in replay.state_at(0).players}
-                if not heroes <= set(priors.hero_ids):
-                    unknown_heroes += 1
-                    continue
                 split = "train"
                 if test is not None and start >= test:
                     split = "test"
@@ -144,8 +143,6 @@ def build_dataset(
                         _write_chunk(writer, chunks / f"{n:012d}.parquet", schema, rows)
             if rows:
                 _write_chunk(writer, chunks / f"{n:012d}.parquet", schema, rows)
-        if n == 0:
-            raise ValueError("Every eligible match has a hero outside the catalog")
 
         db.execute(
             """COPY (SELECT * FROM read_parquet(?))

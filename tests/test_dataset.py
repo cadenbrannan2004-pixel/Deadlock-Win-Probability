@@ -147,6 +147,14 @@ def test_skips_and_counts_matches_with_unknown_heroes(dataset):
     assert not db.sql("SELECT 1 FROM snapshots WHERE match_id = 95").fetchall()
 
 
+def test_unknown_heroes_are_dropped_before_limit(dataset):
+    db, build, _ = dataset
+    db.execute("UPDATE match_player SET hero_id = 45 WHERE match_id = 90")
+    metadata = build(1)
+    assert metadata["skipped_unknown_heroes"] == 1
+    assert db.sql("SELECT DISTINCT match_id FROM snapshots").fetchall() == [(91,)]
+
+
 @pytest.mark.parametrize("limit", [0, -1])
 def test_invalid_limit(dataset, limit):
     _, build, _ = dataset

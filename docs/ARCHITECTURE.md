@@ -394,6 +394,42 @@ JSON records inclusive validation and test boundaries in Unix seconds (null for
 training-only runs), match counts by split and total snapshot rows. Long matches contribute more rows, and
 row order is not guaranteed (see M2-4).
 
+### Draft-only baseline (M2-3)
+
+`python -m soulledger.baseline [dataset.parquet]` (default `data/processed/training.parquet`)
+trains the benchmark every later model must beat. It reads only the `t = 0` row of each
+match: the signed hero indicators for the sidecar's pinned `hero_ids` plus the pre-match
+`counter_rate` and both `synergy_rate`s (a missing pair rate counts as 0.5). Any other
+feature is rejected when fitting and when loading. Features are standardized and fitted
+with L2 logistic regression by Newton's method in numpy. `numpy` is the only added runtime
+dependency. scikit-learn would bring SciPy and pickled models for one solver and three
+metrics. The M2-4 ADR chooses the library for the main model. The penalty is tuned by `valid`
+log loss for two candidates: the full draft model and a prior-only model on the three
+rates. Whichever has the lower `valid` log loss is refit on `train` plus `valid` and
+saved. `test` is scored once for both candidates and the Team0 base rate. At `t = 0`
+there is one row per match, so the metrics are per match.
+
+Output goes to `models/draft_baseline.json` (git-ignored): hero IDs, feature names,
+standardization, coefficients and penalty, as plain JSON instead of a pickle.
+`DraftModel.load().predict(vector)` scores any M2-1 vector and ignores its game-state keys.
+Its sigmoid is stable for extreme scores, and AUC is `null` when the split has one class.
+`draft_baseline.metrics.json` holds log loss, Brier score, AUC and a 10-bin calibration
+table for each model.
+
+First run (2026-12-17): the 10,000 newest eligible matches (`--limit 10000`, 360,340
+snapshot rows; 8,000 train, 1,000 valid and 1,000 test matches). Valid log loss chose the
+**prior-only** model (0.6607 against 0.6618), so that is the saved baseline.
+
+| Test split (1,000 matches) | Log loss | Brier | AUC |
+|---|---|---|---|
+| Draft (heroes + pair rates, L2 0.1) | 0.6647 | 0.2360 | 0.640 |
+| **Prior-only (three pair rates, L2 30), saved** | 0.6592 | 0.2335 | 0.650 |
+| Base rate | 0.6934 | 0.2501 | 0.500 |
+
+The 44 hero indicators are collinear with the pair rates, which come from millions of
+matches, and add noise with 8,000 training matches. The draft model's calibration bins agree within about 0.09 of
+their observed rates where they hold at least 40 matches.
+
 ## Dual-mode live companion
 
 | | 0:00 Instant Matchup Mode | Live Broadcast Mode |
@@ -422,6 +458,7 @@ the last known state.
 | `analytics.py` | Implemented (M1-6) | Cached hero counters, synergy, experimental item WPA, community builds and build statistics. |
 | `dataset.py` | Implemented (M2-2) | Minute snapshots, chronological splits and labeled Parquet export. |
 | `features.py` | Implemented (M2-1) | Team0 snapshot features with pre-match priors, economy, sample ages, items and objectives. |
+| `baseline.py` | Implemented (M2-3) | Draft-only logistic regression baseline at `t = 0`, its metrics and a JSON model loader. |
 | `train_win_model.py` | Stub (M2) | Trains and calibrates the win probability model; writes artifacts to `models/`. |
 | `explain.py` | Stub (M2) | SHAP explanations of a prediction and the "Who Counters You" threat ranker. |
 | `recommender.py` | Stub (M3) | Counter-item recommender (`+Win%` per candidate item, reason tags) and community build ranker. |
