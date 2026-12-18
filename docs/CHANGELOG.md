@@ -32,6 +32,10 @@ Do not edit between the markers.
 
 ### Milestone 2: Win Probability, Threat & Explainability Engine
 
+- M2-7: added `SpikeDetector` for major item completions and soul leads by
+  the current top threat. Checked alert frequency, timing and subsequent
+  kill credit on validation matches. Documented the branch naming rule in
+  `AGENTS.md`.
 - M2-6 follow-up: excluded the pair from both expected-rate baselines,
   simplified the matchup reason and added a persistent `counters_you` tag
   for M4-9 (ADR-010).

@@ -13,6 +13,8 @@ Required for every AI agent working in this repo. Follow these steps in order.
    - **Builder** (Claude Opus 5.5 by default, with session changes at the owner's discretion)
      builds on a branch or worktree. Never push to `main`. Open a PR only after the Code Reviewer
      has reviewed the branch.
+     Name branches by work type and card, for example `feat/m2-7-power-spikes`.
+     Use `feat/`, `fix/`, `docs/`, `refactor/`, `test/` or `chore/`. Do not use `t3/`.
      The Builder must always use a different model from the Code Reviewer.
    - **Code Reviewer** (Gemini 4 Neon) reviews the branch before any PR opens. Report
      findings and leave fixes to the Builder.

@@ -19,7 +19,7 @@ Module names are relative to the `soulledger` package (`src/soulledger/`).
                  features (live-safe snapshots at time t) ◀───────────────────────┤
                     │                    │                                        │
                     ▼                    ▼                                        │
-       train_win_model           explain (SHAP), threats                          │
+       train_win_model           explain (SHAP), threats → spikes                 │
           └──▶ models/                   │                                        │
                     └──────────┬─────────┘                                        │
                                ▼                                                  │
@@ -814,6 +814,84 @@ terms alone, first-place shares were 24.41% and 25.10%. The check
 conditions on a death and misses assists, positioning, shared lanes
 and pressure that forces retreats.
 
+### Enemy power spikes (M2-7)
+
+Create one `spikes.SpikeDetector(hero_id, priors, assets.heroes)` per
+match and selected hero. Pass successive `MatchState` objects to
+`update(state)`. Each returned `Spike` carries the enemy hero ID and slot,
+observation time in game seconds, kind, text, and either the completed
+item IDs or the soul lead in whole souls. The detector uses the current
+first enemy from `threats.rank_threats`. It observes all six enemies, so
+entering first place cannot trigger an old purchase or lead. The historical
+“Counters you” tag has no role in deciding who can trigger an alert.
+
+- **Item.** Watch for the first appearance of each shopable tier 4 item ID
+  per enemy. The current catalog prices these at 6,400 souls. Ignore sales,
+  rebuys, unknown IDs, non-shop items and tier 5 price placeholders. An
+  upgrade counts even if it consumes a component. Group simultaneous
+  completions into one alert. After an item alert, suppress further item
+  alerts for that enemy for 240 seconds. Suppressed events never queue.
+- **Souls.** Alert when the enemy reaches 6,400 souls above the median net
+  worth of the six enemies. Require the lead to fall to 3,200 or less before
+  another crossing can alert. A player this far above the median leads at
+  least three teammates by that much. Both alert kinds can fire together.
+
+Feed complete inventories in chronological order. On join or reconnect,
+establish a baseline without sending historical alerts. Call `reset()`
+on a known disconnect. A gap over 15 game seconds automatically does this
+in live mode. Seen items, cooldowns and already announced leads survive.
+Missing enemy stat samples or sample times more than three seconds apart
+require a fresh baseline for souls only. For a continuous sparse replay,
+use `max_gap_s=None`. The alert time is when the change became observable.
+A purchase sold between observations can go unseen.
+
+#### Validation replay
+
+All cutoffs are hand-chosen. We used only M2-8 validation matches. Take the
+first 1,500 by DuckDB `hash(match_id)`, sort by match ID and cycle through
+the 12 players in slot order, one player per match. On the first 500,
+alerting for every new major item among the first two threats averaged
+8.14 item alerts per player per match. Restricting this to first place
+gave 4.61. Cooldowns of 120, 240 and 360 seconds gave 4.12, 3.39 and
+2.90 respectively. Soul thresholds of 3,200, 4,800 and 6,400 with a
+half-threshold reset gave 1.13, 0.85 and 0.64. We chose 240 seconds and
+a lead worth one major item to target about four alerts per match.
+
+On the other 1,000 matches we checked every three seconds from draft to
+just before match end (741,668 states). A second pass with only draft,
+enemy tier 4 purchases and stat sample times rounded up to the same ticks
+(25,905 states) produced identical alerts in all 1,000 matches.
+
+| Kind | Alerts | Per player per match | Before 10:00 | 10:00–24:59 | From 25:00 | Median time |
+|---|---:|---:|---:|---:|---:|---:|
+| Item | 3,300 | 3.30 | 6 | 1,127 | 2,167 | 28:06 |
+| Souls | 642 | 0.64 | 1 | 160 | 481 | 30:00 |
+| Both kinds combined | 3,942 | 3.94 | 7 | 1,287 | 2,648 | 28:12 |
+
+The median was four alerts per match, the 90th percentile seven and the
+maximum twelve. There were 42 matches with none. Recorded net worth updates
+only every three to five minutes, so actual broadcast timing and counts may
+differ even when checking the replay every three seconds.
+
+**Does the enemy become more dangerous?** For each alert with net worth
+and three minutes remaining, compare the chance that the enemy kills the
+selected hero in that interval with unflagged first-place enemies in other
+matches. Match on the nearest 30-second checkpoint and within 1,000 souls
+of net worth. Require three minutes remaining for controls and exclude
+enemies flagged in the preceding three minutes. Average the controls for
+each alert, then weight each matched alert equally.
+
+| Alerts | Matched / eligible | Flagged | Controls |
+|---|---:|---:|---:|
+| Item | 2,792 / 2,861 | 12.75% | 12.43% |
+| Souls | 546 / 554 | 15.02% | 15.94% |
+| All | 3,338 / 3,415 | 13.12% | 13.00% |
+
+The tiny overall difference and opposite directions by kind give little
+evidence of additional kill risk. These alerts report observed changes.
+The comparison can reuse controls, omits assists and does not account for
+hero roles or proximity. No API or UI integration is included in M2-7.
+
 ## Dual-mode live companion
 
 | | 0:00 Instant Matchup Mode | Live Broadcast Mode |
@@ -845,7 +923,8 @@ the last known state.
 | `baseline.py` | Implemented (M2-3) | Draft-only logistic regression baseline at `t = 0`, its metrics and a JSON model loader. |
 | `train_win_model.py` | Implemented (M2-4, M2-8) | Fits, calibrates, evaluates and loads the LightGBM win model. |
 | `explain.py` | Implemented (M2-5) | Grouped TreeSHAP factors for either team. |
-| `threats.py` | Implemented (M2-6) | Six enemies ranked for one hero, with score components and reasons. |
+| `threats.py` | Implemented (M2-6) | Six enemies ranked for one hero, with score components, counter tags and reasons. |
+| `spikes.py` | Implemented (M2-7) | First-place enemy item completions and soul lead crossings across match states. |
 | `recommender.py` | Stub (M3) | Counter-item recommender (`+Win%` per candidate item, reason tags) and community build ranker. |
 | `service/app.py` | Stub (M4) | FastAPI app: matchup, prediction, threats, items, builds, and post-match endpoints. |
 | `service/live.py` | Stub (M4) | Live adapter: polls active matches, reads the SSE stream, keeps the match state current. |
