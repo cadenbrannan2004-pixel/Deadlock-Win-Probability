@@ -31,7 +31,15 @@ def plot(phase: str, bins: list[dict], output: Path) -> None:
             facecolors="none" if b["n"] < 50 else "#006b70",
             zorder=3,
         )
-    ax.legend(loc="upper left", frameon=False)
+    ax.scatter(
+        [],
+        [],
+        s=45,
+        edgecolors="#006b70",
+        facecolors="none",
+        label="Fewer than 50 snapshots in bin",
+    )
+    ax.legend(loc="upper left", frameon=False, fontsize=9)
     ax.set(ylim=(-0.02, 1.02), xlim=(0, 1), ylabel="Observed Team0 win rate")
     ax.yaxis.set_major_formatter(PercentFormatter(1))
     hist.bar(

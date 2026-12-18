@@ -476,6 +476,11 @@ equal-match log loss. Both best iterations were close to the 300-tree cap.
 The saved model uses 298 trees and per-row Platt calibration (intercept −0.02877,
 slope 0.96528).
 
+A separate review run with a higher cap stopped at 321 trees and reduced test
+log loss per row by just 0.00038. This was a diagnostic after model selection.
+Keep the saved model and raise the cap to 1,000 on the next retrain with more
+data (M5-2).
+
 The original M2-3 artifact was fitted on 9,000 of these 11,651 test matches. Its
 scores below are diagnostic only. For the comparison, the trainer reruns M2-3 on
 the full dataset, still selecting on validation and refitting on train plus valid.
@@ -485,6 +490,13 @@ is one row per game, so both weightings coincide.
 The refit selected the hero and pair-rate model (L2 0.01). LightGBM improved all
 three metrics over the full timeline under either weighting. **At draft, the
 refitted M2-3 model won on all three metrics.**
+
+**Provisional decision pending owner confirmation in the M2-4 PR.** Keep one
+LightGBM model from draft onward. At draft its log loss trails the refit by
+0.00169 using the rounded scores below. Using the baseline at draft and
+switching to LightGBM at minute one produced a median absolute probability
+change of 2.96 percentage points (95th percentile 8.81) in the review analysis.
+One model avoids a change of predictor during that first update.
 
 | Test sample | Model | Log loss | Brier | AUC |
 |---|---|---:|---:|---:|

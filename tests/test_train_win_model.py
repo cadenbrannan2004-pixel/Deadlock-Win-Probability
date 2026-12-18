@@ -126,6 +126,19 @@ def test_train_round_trip_and_test_isolation(games, tmp_path):
     assert WinModel.load(second).predict(vector) == model.predict(vector)
 
 
+def test_load_rejects_mismatched_hero_catalog(games, tmp_path):
+    write, _ = games
+    path = tmp_path / "win.json"
+    train(write(), path)
+    saved = json.loads(path.read_text())
+    saved["hero_ids"][-1] = 1234  # Same width, different hero from the booster.
+    path.write_text(json.dumps(saved))
+    with pytest.raises(
+        ValueError, match="Model features disagree with the pinned catalog"
+    ):
+        WinModel.load(path)
+
+
 def test_reject_split_overlap(games, tmp_path):
     write, _ = games
     with pytest.raises(ValueError, match="one split"):

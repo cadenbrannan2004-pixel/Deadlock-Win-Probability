@@ -174,9 +174,9 @@ hand. CI fails if it is stale.
 | `tests/test_snapshot_assets.py` | 1 |
 | `tests/test_sync_bible.py` | 24 |
 | `tests/test_timeline.py` | 14 |
-| `tests/test_train_win_model.py` | 5 |
+| `tests/test_train_win_model.py` | 6 |
 
-142 tests in 13 files.
+143 tests in 13 files.
 
 ### Milestone progress (`docs/MILESTONES.md`)
 
