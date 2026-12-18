@@ -32,7 +32,8 @@ def test_snapshot_phases(match_rows, priors):
     timeline = Timeline(match_rows, item_ids=priors.items)
     draft, mid, late = [snapshot(timeline.state_at(t), t, priors) for t in (0, 70, 150)]
     assert list(draft) == list(mid) == list(late)
-    assert len(draft) == 112
+    assert len(draft) == 109
+    assert not any("neutral_kills" in key for key in draft)
     assert draft["hero_21"] == 1 and draft["hero_32"] == -1 and draft["hero_1"] == 0
     assert draft["counter_rate"] == pytest.approx(0.6)
     assert draft["team0_synergy_rate"] == pytest.approx(0.7)
@@ -56,7 +57,7 @@ def test_snapshot_phases(match_rows, priors):
     assert mid["kills_diff"] == 1 and mid["deaths_diff"] == -1 and mid["kd_diff"] == 2
     assert mid["team0_tier_1"] == 1 and mid["team0_item_souls"] == 800
     assert late["at_sample"] == 1 and late["team1_sample_age_s_5"] == 0
-    assert late["team0_neutral_kills"] == 36 and late["team1_assists"] == 12
+    assert late["team1_assists"] == 12
     assert late["team0_tier_5"] == 1 and late["team0_item_souls"] == 800
     assert late["team0_kills"] == 2
 
@@ -72,7 +73,7 @@ def test_sample_differences_and_missing_data(match_rows, priors):
     mid = snapshot(timeline.state_at(45), 45, replace(priors, counters={}, synergy={}))
     assert mid["counter_rate"] is None and mid["team1_synergy_rate"] is None
     assert mid["team0_sample_age_s_1"] == 0 and mid["team0_sample_age_s_2"] == 5
-    for key in ("cs", "denies", "neutral_kills", "assists", "level"):
+    for key in ("cs", "denies", "assists", "level"):
         assert mid[key + "_diff"] == -2
 
 

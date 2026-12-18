@@ -142,7 +142,7 @@ every game phase, and every prediction comes with its top factors and a threat r
   - Goal: one LightGBM model (ADR-007) from draft to late game, calibrated and
     saved to `models/`.
   - Done when: it beats the baseline, and calibration plots per game phase are in the PR.
-  - Notes: see the [full-day evaluation and phase plots](ARCHITECTURE.md#calibrated-win-model-m2-4)
+  - Notes: see the [full-day evaluation](ARCHITECTURE.md#calibrated-win-model-m2-4)
     for the same-match comparison with M2-3 and the validation weighting experiment.
     On macOS the dataset builder's printed time can undercount wall time during sleep.
 - [ ] **M2-5** `ml`: SHAP explanations per prediction
@@ -161,6 +161,13 @@ every game phase, and every prediction comes with its top factors and a threat r
 - [ ] **M2-7** `ml`: Enemy power-spike detector
   - Goal: flag when a top threat completes a major item or pulls ahead in souls.
   - Done when: tests fire on a fixture timeline at the right times and not otherwise.
+- [x] **M2-8** `ml`: Retrain the win model on live-available inputs and several days of matches
+  - Goal: remove neutral kills and use a deterministic sample of whole matches across seven days.
+  - Done when: the retrain beats the previous model with neutral kills missing on
+    per-row log loss for the newest matches. Report the refitted baseline and phase calibration.
+  - Notes: see the [multi-day evaluation](ARCHITECTURE.md#multi-day-retrain-m2-8).
+    The owner confirmed one model from draft onward. Keep validation-based early
+    stopping with a 1,000-tree cap.
 
 ## Milestone 3: Counter-Item & Community Build Recommender
 
@@ -206,6 +213,8 @@ builds, with the delay labeled.
   - Goal: given 12 heroes and your hero, return win probability, factors, threats, the
     counter-item plan and the ranked builds.
   - Done when: endpoint tests on a fixture roster pass.
+  - Notes: decide how to ship the trained model. Git ignores `models/`, so a fresh
+    clone has no model file.
 - [ ] **M4-3** `api`: Live adapter for active matches and the SSE stream
   - Goal: `soulledger.service.live` follows one match, keeps its match state current, reports the
     data's delay, and falls back to Instant Matchup Mode if the match is lost.
@@ -213,6 +222,13 @@ builds, with the delay labeled.
   - Notes: follow [ADR-004](DECISIONS.md#adr-004-live-broadcast-mode-data-contract): one
     `match_id` spectate, then the `broadcast_url`; at most three streams; one state per 3 s
     fragment; reconnect on a dropped stream.
+    Pass `None` for sampled stats until 3:00, including net worth. The stream
+    provides them earlier, but training has never paired them with those minutes.
+    Verify structure state first. Structures account for 12.15% of M2-8's total
+    split gain, compared with 0.49% for Mid Boss, and Watch-tab objective masks
+    can be minutes old. Check objective recovery on late joins, including Mid Boss
+    team credit. Verify that live `m_iLastHits` matches replay `stats.creep_kills`
+    and confirm how `m_iTeamNum` maps to Team0 and Team1.
 - [ ] **M4-4** `api`: Live state endpoint
   - Goal: push the live match state, win probability, threats, alerts and items to the browser
     (SSE or WebSocket).
@@ -271,8 +287,8 @@ points, WPA per player, and a build and CS review.
   - Goal: win probability over the whole match, and the biggest swings tied to their events
     (Mid-Boss, Walkers, teamfights).
   - Done when: tests on a fixture match find the expected turning points.
-  - Notes: At the next win model retrain with more data, raise the LightGBM cap
-    from 300 to 1,000 trees and keep validation-based early stopping (M2-4).
+  - Notes: revisit the sample size and memory budget at the next retrain.
+    The [M2-8 validation curve](ARCHITECTURE.md#multi-day-retrain-m2-8) was still improving.
 - [ ] **M5-3** `ml`: Win Probability Added per player
   - Goal: attribute win probability changes to players from their kills, deaths, objectives
     and farm.

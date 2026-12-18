@@ -56,9 +56,9 @@ def dataset(tmp_path, match_rows):
         # The latest complete match starts exactly 90 minutes before the watermark.
         db.execute("CREATE TABLE loaded_files AS SELECT ? AS hi", [int(start) + 5401])
 
-        def build(limit=None):
+        def build(limit=None, *, sample=None):
             path = tmp_path / "training.parquet"
-            count = build_dataset(db, client, assets, path, limit=limit)
+            count = build_dataset(db, client, assets, path, limit=limit, sample=sample)
             metadata = json.loads(path.with_suffix(".json").read_text())
             assert count == metadata["rows"]
             db.read_parquet(str(path)).create_view("snapshots", replace=True)
@@ -111,7 +111,8 @@ def test_excludes_entire_final_minute_and_keeps_draft(dataset):
         "SELECT team0_net_worth, team0_sample_age_s_1 FROM snapshots WHERE match_id=100 ORDER BY t"
     ).fetchall() == [(None, None), (621, 20)]
     columns = db.table("snapshots").columns
-    assert len(columns) == 116
+    assert len(columns) == 113
+    assert not any("neutral_kills" in column for column in columns)
     assert not {"duration_s", "winning_team", "start_time"}.intersection(columns)
 
 
@@ -167,3 +168,39 @@ def test_no_eligible_matches(dataset):
     db.execute("UPDATE loaded_files SET hi = hi - 3600")
     with pytest.raises(ValueError, match="No complete matches"):
         build()
+
+
+def test_sample_spans_history_with_whole_matches_in_stable_order(dataset):
+    db, build, _ = dataset
+    metadata = build(sample=5)
+    assert metadata["available_matches"] == 11
+    # Midpoints at ranks 1, 3, 5, 7 and 9, including one of the tied starts.
+    query = """
+        SELECT match_id, split, list(t ORDER BY t) FROM snapshots
+        GROUP BY match_id, split ORDER BY match_id DESC
+    """
+    expected = [
+        (99, "train", [0, 60, 120]),
+        (97, "train", [0, 60, 120]),
+        (95, "train", [0, 60, 120]),
+        (92, "valid", [0, 60]),
+        (91, "test", [0, 60, 120]),
+    ]
+    assert db.sql(query).fetchall() == expected
+    db.execute(
+        "CREATE OR REPLACE TABLE match_player AS FROM match_player ORDER BY match_id"
+    )
+    assert build(sample=5) == metadata
+    assert db.sql(query).fetchall() == expected
+
+
+def test_sample_caps_at_eligible_matches(dataset):
+    db, build, _ = dataset
+    db.execute("UPDATE match_player SET hero_id = 45 WHERE match_id = 95")
+    metadata = build(sample=11)
+    assert metadata["available_matches"] == sum(metadata["match_counts"].values()) == 10
+    assert metadata["skipped_unknown_heroes"] == 1
+    with pytest.raises(ValueError, match="positive"):
+        build(sample=0)
+    with pytest.raises(ValueError, match="either"):
+        build(2, sample=1)

@@ -107,7 +107,6 @@ def _team_totals(side: list[PlayerState]) -> dict[str, int | None]:
     sampled = {
         "cs": "creep_kills",
         "denies": "denies",
-        "neutral_kills": "neutral_kills",
         "level": "level",
         "assists": "assists",
     }
