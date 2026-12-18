@@ -62,17 +62,17 @@ def _fill(name: str, value: float | None) -> float:
     return 0.5 if value is None and name in RATES else value
 
 
-def _sigmoid(z: np.ndarray) -> np.ndarray:
+def sigmoid(z: np.ndarray) -> np.ndarray:
     return np.exp(-np.logaddexp(0, -z))
 
 
-def _newton(x: np.ndarray, y: np.ndarray, l2: float) -> np.ndarray:
+def newton(x: np.ndarray, y: np.ndarray, l2: float) -> np.ndarray:
     """Penalized maximum likelihood. Column 0 is the unpenalized intercept."""
     w = np.zeros(x.shape[1])
     penalty = np.full(x.shape[1], l2)
     penalty[0] = 0
     for _ in range(100):
-        p = _sigmoid(x @ w)
+        p = sigmoid(x @ w)
         grad = x.T @ (p - y) + penalty * w
         hess = (x.T * (p * (1 - p))) @ x + np.diag(penalty) + 1e-9 * np.eye(len(w))
         step = np.linalg.solve(hess, grad)
@@ -95,7 +95,7 @@ def fit(
     scale = x.std(axis=0)
     scale[scale == 0] = 1
     design = np.column_stack([np.ones(len(x)), (x - mean) / scale])
-    w = _newton(design, y, l2)
+    w = newton(design, y, l2)
     return DraftModel(
         list(hero_ids),
         list(features),
@@ -107,24 +107,38 @@ def fit(
     )
 
 
-def _predict(model: DraftModel, x: np.ndarray) -> np.ndarray:
+def predict_rows(model: DraftModel, x: np.ndarray) -> np.ndarray:
     z = (x - model.mean) / model.scale @ np.array(model.coef) + model.intercept
-    return _sigmoid(z)
+    return sigmoid(z)
 
 
-def auc(y: np.ndarray, p: np.ndarray) -> float | None:
-    """Mann-Whitney AUC with tied scores counted as half. None with only one class."""
-    if len(np.unique(y)) < 2:
+def auc(
+    y: np.ndarray, p: np.ndarray, weights: np.ndarray | None = None
+) -> float | None:
+    """Weighted positive-negative pairs, with half credit for ties."""
+    _, group = np.unique(p, return_inverse=True)
+    if weights is None:
+        weights = np.ones(len(y))
+    pos = np.bincount(group, weights=weights * y)
+    neg = np.bincount(group, weights=weights * (1 - y))
+    pairs = pos.sum() * neg.sum()
+    if not pairs:
         return None
-    _, inverse, counts = np.unique(p, return_inverse=True, return_counts=True)
-    ranks = (np.cumsum(counts) - (counts - 1) / 2)[inverse]
-    pos = y.sum()
-    neg = len(y) - pos
-    return float((ranks[y == 1].sum() - pos * (pos + 1) / 2) / (pos * neg))
+    return float(pos @ (np.cumsum(neg) - neg / 2) / pairs)
+
+
+def scores(y: np.ndarray, p: np.ndarray, weights: np.ndarray | None = None) -> dict:
+    q = np.clip(p, 1e-15, 1 - 1e-15)
+    return {
+        "log_loss": float(
+            -np.average(y * np.log(q) + (1 - y) * np.log(1 - q), weights=weights)
+        ),
+        "brier": float(np.average((p - y) ** 2, weights=weights)),
+        "auc": auc(y, p, weights),
+    }
 
 
 def metrics(y: np.ndarray, p: np.ndarray) -> dict:
-    q = np.clip(p, 1e-15, 1 - 1e-15)
     bins = np.minimum((p * 10).astype(int), 9)
     calibration = [
         {
@@ -138,9 +152,7 @@ def metrics(y: np.ndarray, p: np.ndarray) -> dict:
     ]
     return {
         "matches": len(y),
-        "log_loss": float(-np.mean(y * np.log(q) + (1 - y) * np.log(1 - q))),
-        "brier": float(np.mean((p - y) ** 2)),
-        "auc": auc(y, p),
+        **scores(y, p),
         "calibration": calibration,
     }
 
@@ -182,7 +194,7 @@ def train(dataset: Path, output: Path = MODEL_PATH) -> dict:
             (
                 metrics(
                     yv,
-                    _predict(
+                    predict_rows(
                         fit(xt[:, columns], yt, names, hero_ids, l2), xv[:, columns]
                     ),
                 )["log_loss"],
@@ -212,7 +224,7 @@ def train(dataset: Path, output: Path = MODEL_PATH) -> dict:
         "l2": {name: c[2].l2 for name, c in candidates.items()},
         "test": {
             **{
-                name: metrics(ys, _predict(model, xs[:, columns]))
+                name: metrics(ys, predict_rows(model, xs[:, columns]))
                 for name, (columns, _, model) in candidates.items()
             },
             "base_rate": metrics(ys, np.full(len(ys), base_rate)),

@@ -138,22 +138,20 @@ every game phase, and every prediction comes with its top factors and a threat r
     tunes the penalty on `valid` and reports `test` against base-rate and prior-only
     references, and saves whichever wins on `valid` (prior-only on the first run). See
     ARCHITECTURE for the metrics.
-- [ ] **M2-4** `ml`: Calibrated time-series win probability model
-  - Goal: one model (provisional default: gradient-boosted trees; confirm the model family
-    and library in an ADR) over all snapshots from draft to late game,
-    then calibrated; saved to `models/`.
+- [x] **M2-4** `ml`: Calibrated time-series win probability model
+  - Goal: one LightGBM model (ADR-007) from draft to late game, calibrated and
+    saved to `models/`.
   - Done when: it beats the baseline, and calibration plots per game phase are in the PR.
-  - Notes: from M2-2, long matches contribute more rows (one per minute). Decide here
-    whether to weight rows by `1/rows_per_match`, and at least report metrics per match.
-    Do not rely on the row order of the training Parquet.
-    Build the full-day dataset here (M2-3 used `--limit 10000`) and score the M2-3
-    baseline on it too. The dataset builder's printed time can undercount wall time:
-    on macOS `perf_counter` pauses while the machine sleeps (57 s against about 15 min).
+  - Notes: see the [full-day evaluation and phase plots](ARCHITECTURE.md#calibrated-win-model-m2-4)
+    for the same-match comparison with M2-3 and the validation weighting experiment.
+    On macOS the dataset builder's printed time can undercount wall time during sleep.
 - [ ] **M2-5** `ml`: SHAP explanations per prediction
   - Goal: `explain.top_factors(snapshot)` returns the features that move win probability most,
     in plain words.
   - Done when: tests check the output shape and that factors plus the base
     value sum to the model output in the chosen SHAP space (before calibration).
+  - Notes: Share `WinModel`'s vector validation and feature ordering with
+    `explain.py` so scoring and explanations use the same inputs.
 - [ ] **M2-6** `ml`: "Who Counters You" threat ranker
   - Goal: rank enemy heroes by threat to a given hero from counter stats and their live
     economy and items, with a one-line reason each.
@@ -273,6 +271,8 @@ points, WPA per player, and a build and CS review.
   - Goal: win probability over the whole match, and the biggest swings tied to their events
     (Mid-Boss, Walkers, teamfights).
   - Done when: tests on a fixture match find the expected turning points.
+  - Notes: At the next win model retrain with more data, raise the LightGBM cap
+    from 300 to 1,000 trees and keep validation-based early stopping (M2-4).
 - [ ] **M5-3** `ml`: Win Probability Added per player
   - Goal: attribute win probability changes to players from their kills, deaths, objectives
     and farm.
