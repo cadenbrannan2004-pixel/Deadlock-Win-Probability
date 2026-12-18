@@ -32,6 +32,9 @@ Do not edit between the markers.
 
 ### Milestone 2: Win Probability, Threat & Explainability Engine
 
+- M2-6 follow-up: excluded the pair from both expected-rate baselines,
+  simplified the matchup reason and added a persistent `counters_you` tag
+  for M4-9 (ADR-010).
 - M2-6: added `threats.rank_threats` for either team's view of all six enemies.
   It adjusts whole-match results for both heroes’ overall win rates,
   combines the remaining edge with current net worth and held item value,

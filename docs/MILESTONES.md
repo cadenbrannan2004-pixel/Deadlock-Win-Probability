@@ -273,7 +273,10 @@ builds, with the delay labeled.
 - [ ] **M4-9** `ui`: "Who Counters You" panel with power-spike alerts
   - Goal: ranked threats with reasons, and alerts when a threat spikes.
   - Done when: a component test shows an alert from a recorded spike.
-  - Notes: Replace the spike `role="alert"` with a polite live region that announces only
+  - Notes: Show one list ranked by current danger. Keep a “Counters you” tag
+    on each enemy with `Threat.counters_you` throughout the match, even when
+    their rank or reason changes (ADR-010, owner decision 2026-12-18).
+    Replace the spike `role="alert"` with a polite live region that announces only
     new spikes. Announce the Copy button's status in a separate `aria-live` span. Optional toolkit:
     `motion` for threat reordering/alerts and `@phosphor-icons/react` for icons.
 - [ ] **M4-10** `ui`: Counter-item and next-item panel

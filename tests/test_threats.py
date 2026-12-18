@@ -24,6 +24,7 @@ def priors():
         window_end=0,
         hero_ids=tuple(range(21, 33)),
         counters=rates,
+        other_win_rates=dict.fromkeys(rates, 0.5),
         hero_win_rates=dict.fromkeys(range(21, 33), 0.5),
         counter_matches={pair: 20 if pair == (29, 21) else 2000 for pair in rates},
         synergy={},
@@ -43,8 +44,7 @@ def test_draft_uses_enemy_wins_with_shrinkage_and_no_live_data(match_rows, prior
     assert ranked[0].matchup_rate == 0.6 and ranked[0].matches == 2000
     assert ranked[0].expected_rate == 0.5
     assert ranked[0].reason == (
-        "Does better against your hero than expected (60.0% wins, "
-        "an estimated 50 extra wins per 1,000 games)."
+        "Wins about 50 more games per 1,000 against your hero than usual for these two heroes."
     )
     assert ranked[2].matches == 20 and ranked[2].matchup_rate == 1
     assert ranked[3].matches == 0 and ranked[3].matchup_rate is None
@@ -109,7 +109,12 @@ def test_items_before_samples_then_sale_and_placeholder(match_rows, priors):
 def test_no_fabricated_edge_for_ties_or_incomplete_data(match_rows, priors):
     state = Timeline(match_rows, item_ids=priors.items).state_at(70)
     rates = {(h, 21): 0.6 for h in range(27, 33)}
-    same = replace(priors, counters=rates, counter_matches=dict.fromkeys(rates, 2000))
+    same = replace(
+        priors,
+        counters=rates,
+        other_win_rates=dict.fromkeys(rates, 0.5),
+        counter_matches=dict.fromkeys(rates, 2000),
+    )
     players = list(state.players)
     players[6] = replace(players[6], stats=None, items=(777,))
     players[7] = replace(
@@ -177,6 +182,7 @@ def test_real_counter_outranks_stronger_hero_and_depends_on_player(match_rows, p
         priors,
         counters=rates,
         counter_matches=dict.fromkeys(rates, 98000),
+        other_win_rates={pair: 0.58 if pair[0] == 27 else 0.49 for pair in rates},
         hero_win_rates={21: 0.56, 22: 0.50, 27: 0.58, 28: 0.49},
     )
     against_strong = rank_threats(state, 21, history)
@@ -186,8 +192,7 @@ def test_real_counter_outranks_stronger_hero_and_depends_on_player(match_rows, p
     assert first.expected_rate == pytest.approx(0.43)
     assert first.matchup_points == pytest.approx(0.98)
     assert first.reason == (
-        "Does better against your hero than expected (44.0% wins, "
-        "an estimated 10 extra wins per 1,000 games)."
+        "Wins about 10 more games per 1,000 against your hero than usual for these two heroes."
     )
     assert rank_threats(state, 22, history)[0].hero_id == 27
 
@@ -199,6 +204,7 @@ def test_missing_overall_rate_or_small_edge_cannot_claim_counter(match_rows, pri
         priors,
         counters=rates,
         hero_win_rates={21: 0.5, 27: 0.5},
+        other_win_rates={(27, 21): 0.5},
     )
     first, second, *_ = rank_threats(state, 21, history)
     assert first.hero_id == 27 and first.matchup_points == pytest.approx(0.45)
@@ -230,3 +236,26 @@ def test_two_small_live_leads_together_explain_first_place(match_rows, priors):
         "Net worth (10,300 souls) and items (6,800 souls) "
         "are both above the enemy team's median."
     )
+
+
+def test_counter_tag_uses_only_pair_even_when_live_reason_changes(match_rows, priors):
+    for row in match_rows:
+        row["stats.net_worth"][0] = 10000
+    match_rows[7]["stats.net_worth"][0] = 16000
+    timeline = Timeline(match_rows, item_ids=priors.items)
+    draft, live = [rank_threats(timeline.state_at(t), 21, priors) for t in (0, 70)]
+    assert draft[0].reason_kind == "matchup" and live[0].reason_kind == "economy"
+    for ranks in (draft, live):
+        assert {r.hero_id for r in ranks if r.counters_you} == {28, 30}
+
+
+def test_expected_excludes_both_directions_and_requires_other_history(
+    match_rows, priors
+):
+    state = Timeline(match_rows, item_ids=priors.items).state_at(0)
+    history = replace(priors, other_win_rates={(27, 21): 0.38, (21, 27): 0.54})
+    first = rank_threats(state, 21, history)[0]
+    assert first.hero_id == 27 and first.expected_rate == pytest.approx(0.34)
+    assert first.counters_you
+    no_other = replace(history, other_win_rates={(27, 21): 0.38})
+    assert all(not r.counters_you for r in rank_threats(state, 21, no_other))

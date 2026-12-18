@@ -167,6 +167,9 @@ def test_prior_builder_uses_completed_days_and_cache(tmp_path, priors):
         assert prior.counter_matches[20, 66] == 89681
         assert prior.hero_win_rates[20] == pytest.approx((43479 + 100) / (89681 + 200))
         assert prior.hero_win_rates[25] == pytest.approx(55934 / 113484)
+        assert prior.other_win_rates[20, 66] == 0.5
+        assert prior.other_win_rates[20, 1] == pytest.approx(43479 / 89681)
+        assert (25, 66) not in prior.other_win_rates
         assert 66 not in prior.hero_win_rates
         assert requests[0].url.params["same_lane_filter"] == "false"
         assert prior.counters[20, 66] == pytest.approx(43479 / 89681)

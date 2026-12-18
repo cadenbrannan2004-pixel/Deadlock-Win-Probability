@@ -40,11 +40,12 @@ class Priors:
     hero_ids: tuple[int, ...]
     counter_matches: PairCounts = field(default_factory=dict)
     hero_win_rates: HeroRates = field(default_factory=dict)
+    other_win_rates: Rates = field(default_factory=dict)  # (hero, excluded opponent)
 
 
 @dataclass
 class _RateEntry:
-    values: tuple[Rates, Rates, PairCounts, HeroRates] | None = None
+    values: tuple[Rates, Rates, PairCounts, HeroRates, Rates] | None = None
 
 
 @lru_cache(maxsize=16)
@@ -55,7 +56,7 @@ def _rates(base_url: str, cache_dir: Path, midnight: int) -> _RateEntry:
 
 def _fetch_rates(
     client: DeadlockAPIClient, midnight: int
-) -> tuple[Rates, Rates, PairCounts, HeroRates]:
+) -> tuple[Rates, Rates, PairCounts, HeroRates, Rates]:
     filters = analytics.Filters(
         min_unix_timestamp=midnight - 14 * analytics.DAY,
         max_unix_timestamp=midnight - 1,
@@ -74,6 +75,12 @@ def _fetch_rates(
             # Each hero's appearances are repeated across its opponents.
             wins[row.hero_id] += row.wins
             games[row.hero_id] += row.matches_played
+    # Remove the focal pair from each hero's baseline once per prior window.
+    other_win_rates = {
+        (h, opponent): (wins[h] - counters[h, opponent] * n) / (games[h] - n)
+        for (h, opponent), n in counts.items()
+        if games[h] > n
+    }
     synergy = {
         (min(r.hero_id1, r.hero_id2), max(r.hero_id1, r.hero_id2)): r.wins
         / r.matches_played
@@ -85,6 +92,7 @@ def _fetch_rates(
         MappingProxyType(synergy),
         MappingProxyType(counts),
         MappingProxyType({h: wins[h] / n for h, n in games.items()}),
+        MappingProxyType(other_win_rates),
     )
 
 
@@ -95,7 +103,7 @@ def build_priors(client: DeadlockAPIClient, cutoff: int, assets: GameAssets) -> 
     if entry.values is None:
         entry.values = _fetch_rates(client, midnight)
     hero_ids = tuple(sorted(h.id for h in assets.heroes.by_id.values() if h.selectable))
-    counters, synergy, counts, hero_win_rates = entry.values
+    counters, synergy, counts, hero_win_rates, other_win_rates = entry.values
     return Priors(
         midnight - 1,
         counters,
@@ -104,6 +112,7 @@ def build_priors(client: DeadlockAPIClient, cutoff: int, assets: GameAssets) -> 
         hero_ids,
         counts,
         hero_win_rates,
+        other_win_rates,
     )
 
 
