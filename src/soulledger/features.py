@@ -147,6 +147,8 @@ def snapshot(match_state: MatchState, t: int, priors: Priors) -> Vector:
         for sign, roster in zip((1, -1), heroes, strict=True)
         for hero in roster
     }
+    if unknown := sides.keys() - set(priors.hero_ids):
+        raise ValueError(f"Roster heroes missing from catalog: {sorted(unknown)}")
     for hero in priors.hero_ids:
         out[f"hero_{hero}"] = sides.get(hero, 0)
     objectives = _objective_counts(match_state)

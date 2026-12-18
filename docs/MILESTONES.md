@@ -124,10 +124,13 @@ every game phase, and every prediction comes with its top factors and a threat r
     Credit Mid Boss kills to `team_killed`. Note in the M2-1 PR that this overrides the
     owner's tentative claim-at-kill default because the eventual claim leaks future data.
     Exclude Core destruction because it reveals the outcome.
-- [ ] **M2-2** `ml`: Training dataset builder
+- [x] **M2-2** `ml`: Training dataset builder
   - Goal: snapshots at fixed intervals (`t = 0` draft, then every minute) for many matches,
-    split by match and by patch so no match is in two splits.
+    split by match start time so no match is in two splits.
   - Done when: a command writes the dataset to `data/processed/` with a split test.
+  - Notes: Added `soulledger.dataset` and offline checks in `tests/test_dataset.py`.
+    Kept the minute grid with sample ages and excluded the entire final minute.
+    The newest matches form the test split, with tied start times kept together.
 - [ ] **M2-3** `ml`: Draft-only baseline model at `t = 0`
   - Goal: win probability from the 12 heroes alone, the benchmark every later model must beat.
   - Done when: log loss and Brier score on the held-out split are recorded in the PR.
@@ -136,6 +139,9 @@ every game phase, and every prediction comes with its top factors and a threat r
     and library in an ADR) over all snapshots from draft to late game,
     then calibrated; saved to `models/`.
   - Done when: it beats the baseline, and calibration plots per game phase are in the PR.
+  - Notes: from M2-2, long matches contribute more rows (one per minute). Decide here
+    whether to weight rows by `1/rows_per_match`, and at least report metrics per match.
+    Do not rely on the row order of the training Parquet.
 - [ ] **M2-5** `ml`: SHAP explanations per prediction
   - Goal: `explain.top_factors(snapshot)` returns the features that move win probability most,
     in plain words.

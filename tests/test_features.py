@@ -210,3 +210,9 @@ def test_hero_features_ignore_player_slots(match_rows, priors):
         f"hero_{i}" for i in priors.hero_ids
     ]
     assert not any(key.startswith(("team0_hero_", "team1_hero_")) for key in vector)
+
+
+def test_rejects_roster_outside_catalog(match_rows, priors):
+    draft = Timeline(match_rows, item_ids=priors.items).state_at(0)
+    with pytest.raises(ValueError, match="missing from catalog.*32"):
+        snapshot(draft, 0, replace(priors, hero_ids=tuple(range(1, 32))))

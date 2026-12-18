@@ -44,6 +44,15 @@ Budget about 0.7 GiB per day for Normal games, roughly 20 GB for 30 days.
 A new lake generation (e.g. `g3` → `g4`) changes file URLs and re-downloads every file
 in the requested window. Deduplication keeps the newest row per match and account.
 
+## Build training snapshots
+
+After Normal ingest, run `.venv/bin/python -m soulledger.dataset --limit 2000`
+for the latest 2,000 eligible matches. The builder skips starts less than 90 minutes
+before the loaded watermark to reduce bias toward short games. This writes `data/processed/training-2000.parquet`
+and `training-2000.json` with split boundaries and counts. Omit the limit to build
+`training.parquet` and `training.json` from all eligible matches. The first run
+fetches assets and historical analytics for each uncached match day.
+
 ## Common commands
 
 ```bash

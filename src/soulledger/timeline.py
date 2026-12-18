@@ -182,18 +182,26 @@ class Timeline:
         )
 
 
+COLUMNS = ["match_id", "start_time", "player_slot", "team", "hero_id"]
+COLUMNS.extend(
+    f"{group}.{field}" for group, fields in ARRAYS.items() for field in fields
+)
+# Fetch start_time as Unix seconds: DuckDB 2 needs pytz to return TIMESTAMPTZ to Python.
+PROJECTION = ", ".join(
+    "epoch(start_time)::BIGINT AS start_time"
+    if column == "start_time"
+    else f'"{column}"'
+    for column in COLUMNS
+)
+
+
 def load_match(
     db: "DuckDBPyConnection", match_id: int, *, item_ids: Collection[int]
 ) -> Timeline:
     """Load only roster and timeline columns from the M1-4 database."""
-    columns = ["match_id", "start_time", "player_slot", "team", "hero_id"]
-    columns.extend(
-        f"{group}.{field}" for group, fields in ARRAYS.items() for field in fields
-    )
-    projection = ", ".join(f'"{column}"' for column in columns)
     rows = db.execute(
-        f"SELECT {projection} FROM match_player WHERE match_id = ?", [match_id]
+        f"SELECT {PROJECTION} FROM match_player WHERE match_id = ?", [match_id]
     ).fetchall()
     return Timeline(
-        (dict(zip(columns, row, strict=True)) for row in rows), item_ids=item_ids
+        (dict(zip(COLUMNS, row, strict=True)) for row in rows), item_ids=item_ids
     )
