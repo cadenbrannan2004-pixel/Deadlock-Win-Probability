@@ -8,6 +8,7 @@ Managed by `.github/workflows/bible-post-merge.yml` via `scripts/sync_bible.py -
 Do not edit between the markers.
 
 <!-- PR-LOG:START -->
+- #12: [M2-2: Training dataset builder](https://github.com/cadenbrannan2004-pixel/Soul-Ledger/pull/12), merged 2026-12-18
 - #11: [M2-1: Live-safe snapshot features at time t](https://github.com/cadenbrannan2004-pixel/Soul-Ledger/pull/11), merged 2026-12-18
 - #10: [M1-6: Analytics clients for counters, synergy, item WPA and builds](https://github.com/cadenbrannan2004-pixel/Soul-Ledger/pull/10), merged 2026-12-17
 - #9: [M1-5: Per-match timeline reconstruction (live-safe state at t)](https://github.com/cadenbrannan2004-pixel/Soul-Ledger/pull/9), merged 2026-12-17
