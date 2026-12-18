@@ -1,4 +1,4 @@
-"""Render the M2-4 test reliability diagrams from saved calibration bins."""
+"""Render the win model's test reliability diagrams from saved calibration bins."""
 
 import json
 from pathlib import Path

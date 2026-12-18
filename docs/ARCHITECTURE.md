@@ -548,6 +548,21 @@ early under the 1,000-tree cap.
 Equal-match weighting won on validation. The Platt intercept was −0.00075 and
 slope 0.92071. M2-3 selected heroes and pair rates with L2 10.
 
+**Learning curve.** A separate review measured log loss on validation data only.
+
+| Training matches (approx.) | Validation log loss |
+|---:|---:|
+| 23,300 | 0.54841 |
+| 46,600 | 0.54546 |
+| 69,900 | 0.54358 |
+| 93,200 | 0.54256 |
+
+The curve has not flattened. Adding the last 23,300 training matches reduced
+validation log loss by 0.00102. Extrapolating from this curve, doubling the
+sample might reduce log loss by another 0.0015–0.0020 and raise peak training
+memory to about 5 GB. Both figures are estimates. M5-2 will revisit sample size
+at the next retrain.
+
 **Full test set** (11,651 matches, 422,396 rows). M2-8 improved all three
 full-game metrics over the refit. At draft it still trailed on all three,
 by 0.00227 in log loss before rounding.
@@ -595,10 +610,24 @@ only the shared holdout. Dec 17 has 6,287 shared matches and Dec 18 has 4,739.
 | Dec 17 | 0.54369 | 0.66432 | 0.54385 | 0.66384 | 0.54329 | 0.54577 |
 | Dec 18 | 0.54242 | 0.66675 | 0.54242 | 0.66675 | 0.54016 | 0.54254 |
 
-M2-8 reduced log loss versus blanked PR #14 by 0.00115 per row and 0.00053
-per equal-weight match. Recorded neutral kills still helped PR #14. The gain
-over blanked PR #14 was just 0.00012 on Dec 18. Two partial test days give
-limited evidence about future days or patches. No tuning followed test scoring.
+**Uncertainty on the shared holdout.** Differences are M2-8 log loss minus
+PR #14 log loss with neutral kills blanked. Negative values favor M2-8. The
+standard errors cluster snapshots by match because they share a result.
+
+| Sample | Difference ± 1 standard error | p-value |
+|---|---:|---:|
+| All snapshots | −0.00115 ± 0.00068 | 0.09 |
+| Equal match | −0.00053 ± 0.00062 | — |
+| Minutes 10–24 | −0.00200 ± 0.00075 | 0.008 |
+| Dec 17 | −0.00193 ± 0.00089 | — |
+| Dec 18 | −0.00012 ± 0.00104 | — |
+
+The overall gain is **not statistically clear**. The bootstrap 95% confidence
+interval for the per-row difference spans zero (−0.00242 to +0.00016).
+The main reason to ship M2-8 is that it no longer requires neutral kills,
+which live games cannot supply. PR #14 scored better with recorded neutral
+kills. Two partial test days give limited evidence about future days or
+patches. No tuning followed test scoring.
 
 **Phase calibration.** The charts show the mean predicted probability and actual
 Team0 win rate in each nonempty 10-point probability bin. Hollow points have fewer

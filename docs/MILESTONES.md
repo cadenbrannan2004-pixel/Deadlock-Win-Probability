@@ -224,7 +224,11 @@ builds, with the delay labeled.
     fragment; reconnect on a dropped stream.
     Pass `None` for sampled stats until 3:00, including net worth. The stream
     provides them earlier, but training has never paired them with those minutes.
-    Check how to recover objectives on late joins, especially Mid Boss team credit.
+    Verify structure state first. Structures account for 12.15% of M2-8's total
+    split gain, compared with 0.49% for Mid Boss, and Watch-tab objective masks
+    can be minutes old. Check objective recovery on late joins, including Mid Boss
+    team credit. Verify that live `m_iLastHits` matches replay `stats.creep_kills`
+    and confirm how `m_iTeamNum` maps to Team0 and Team1.
 - [ ] **M4-4** `api`: Live state endpoint
   - Goal: push the live match state, win probability, threats, alerts and items to the browser
     (SSE or WebSocket).
@@ -283,6 +287,8 @@ points, WPA per player, and a build and CS review.
   - Goal: win probability over the whole match, and the biggest swings tied to their events
     (Mid-Boss, Walkers, teamfights).
   - Done when: tests on a fixture match find the expected turning points.
+  - Notes: revisit the sample size and memory budget at the next retrain.
+    The [M2-8 validation curve](ARCHITECTURE.md#multi-day-retrain-m2-8) was still improving.
 - [ ] **M5-3** `ml`: Win Probability Added per player
   - Goal: attribute win probability changes to players from their kills, deaths, objectives
     and farm.
