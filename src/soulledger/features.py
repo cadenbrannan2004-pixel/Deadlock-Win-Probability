@@ -2,7 +2,7 @@
 
 from collections import Counter
 from collections.abc import Iterable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from functools import lru_cache
 from itertools import combinations, product
 from pathlib import Path
@@ -18,6 +18,8 @@ from soulledger.timeline import TEAMS, MatchState, PlayerState
 CREDIT_MID_BOSS_CLAIM_AT_KILL = False
 
 Rates = Mapping[tuple[int, int], float]
+PairCounts = Mapping[tuple[int, int], int]
+HeroRates = Mapping[int, float]
 Vector = dict[str, int | float | None]
 OBJECTIVES = {
     "Tier1Lane": "guardians",
@@ -36,11 +38,13 @@ class Priors:
     synergy: Rates
     items: Mapping[int, Item]
     hero_ids: tuple[int, ...]
+    counter_matches: PairCounts = field(default_factory=dict)
+    hero_win_rates: HeroRates = field(default_factory=dict)
 
 
 @dataclass
 class _RateEntry:
-    values: tuple[Rates, Rates] | None = None
+    values: tuple[Rates, Rates, PairCounts, HeroRates] | None = None
 
 
 @lru_cache(maxsize=16)
@@ -49,23 +53,39 @@ def _rates(base_url: str, cache_dir: Path, midnight: int) -> _RateEntry:
     return _RateEntry()
 
 
-def _fetch_rates(client: DeadlockAPIClient, midnight: int) -> tuple[Rates, Rates]:
+def _fetch_rates(
+    client: DeadlockAPIClient, midnight: int
+) -> tuple[Rates, Rates, PairCounts, HeroRates]:
     filters = analytics.Filters(
         min_unix_timestamp=midnight - 14 * analytics.DAY,
         max_unix_timestamp=midnight - 1,
     )
-    counters = {
-        (r.hero_id, r.enemy_hero_id): r.wins / r.matches_played
-        for r in analytics.hero_counter_stats(client, filters=filters, ttl_s=None)
-        if r.matches_played
-    }
+    counters = {}
+    counts = {}
+    wins: Counter[int] = Counter()
+    games: Counter[int] = Counter()
+    for row in analytics.hero_counter_stats(
+        client, filters=filters, same_lane_filter=False, ttl_s=None
+    ):
+        if row.matches_played:
+            pair = (row.hero_id, row.enemy_hero_id)
+            counters[pair] = row.wins / row.matches_played
+            counts[pair] = row.matches_played
+            # Each hero's appearances are repeated across its opponents.
+            wins[row.hero_id] += row.wins
+            games[row.hero_id] += row.matches_played
     synergy = {
         (min(r.hero_id1, r.hero_id2), max(r.hero_id1, r.hero_id2)): r.wins
         / r.matches_played
         for r in analytics.hero_synergy_stats(client, filters=filters, ttl_s=None)
         if r.matches_played
     }
-    return MappingProxyType(counters), MappingProxyType(synergy)
+    return (
+        MappingProxyType(counters),
+        MappingProxyType(synergy),
+        MappingProxyType(counts),
+        MappingProxyType({h: wins[h] / n for h, n in games.items()}),
+    )
 
 
 def build_priors(client: DeadlockAPIClient, cutoff: int, assets: GameAssets) -> Priors:
@@ -75,7 +95,21 @@ def build_priors(client: DeadlockAPIClient, cutoff: int, assets: GameAssets) -> 
     if entry.values is None:
         entry.values = _fetch_rates(client, midnight)
     hero_ids = tuple(sorted(h.id for h in assets.heroes.by_id.values() if h.selectable))
-    return Priors(midnight - 1, *entry.values, assets.items.by_id, hero_ids)
+    counters, synergy, counts, hero_win_rates = entry.values
+    return Priors(
+        midnight - 1,
+        counters,
+        synergy,
+        assets.items.by_id,
+        hero_ids,
+        counts,
+        hero_win_rates,
+    )
+
+
+def item_souls(held: Iterable[Item]) -> int:
+    """Sum catalog prices without treating the tier 5 placeholder as a price."""
+    return sum(item.cost for item in held if not (item.tier == 5 and item.cost == 9999))
 
 
 def _mean(rates: Rates, pairs: Iterable[tuple[int, int]]) -> float | None:
@@ -177,9 +211,7 @@ def snapshot(match_state: MatchState, t: int, priors: Priors) -> Vector:
         counts = Counter(item.tier for item in held)
         for tier in range(1, 6):
             out[f"{prefix}tier_{tier}"] = counts[tier]
-        out[prefix + "item_souls"] = sum(
-            item.cost for item in held if not (item.tier == 5 and item.cost == 9999)
-        )
+        out[prefix + "item_souls"] = item_souls(held)
 
     out["at_sample"] = int(at_sample)
     out["net_worth_diff"] = _difference(

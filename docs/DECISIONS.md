@@ -318,3 +318,39 @@ on each evaluation split as the draft benchmark.
 Retrain before serving with the new schema. The previous booster requires three
 extra keys and fails the catalog check. Keep measuring draft performance separately
 so changes at 0:00 remain visible even when full-game metrics improve.
+
+## ADR-009: Whole-match counters for threat ranking
+
+**Status:** Accepted
+**Date:** 2026-12-18
+
+### Context
+
+"Who Counters You" ranks all six enemies at hero select, before lanes are
+known. Players keep using the list after they leave their lanes.
+
+The first version ranked pairs by win rate above 50%. With the player's hero
+held fixed, overall hero strength explained about 98% of the variation across
+enemies. In 70.1% of test teams, all six players got the same first enemy at
+draft. The raw rate also outweighed most live resource differences.
+
+### Decision
+
+The owner chose whole-match results for M2-6. Use `hero_counter_stats` with
+`same_lane_filter=False` throughout the match. Look up each enemy's wins
+against the selected hero in the same pre-match window as the win model.
+
+Estimate each hero's overall win rate by dividing its total wins by its
+total games across opponents in that response. Compare the enemy's observed
+rate against the selected hero with the rate expected from both records,
+`0.5 + enemy overall rate − selected hero overall rate`. Shrink the difference
+toward zero for small samples. Use one ranking point per percentage point
+of remaining edge. Keep the win model's existing pair rates unchanged.
+
+### Consequences
+
+Both modes reuse the same history without inferring lanes or making another
+API call. Whole-match edges are small, typically around half a percentage
+point. They describe associations with team wins and cannot isolate lane
+performance. After the early game the ranking mostly reflects who is ahead
+in souls and items. See the [replay check](ARCHITECTURE.md#replay-check).
