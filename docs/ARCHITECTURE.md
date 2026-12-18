@@ -773,3 +773,27 @@ and Playground (M6) will share the client. The desktop wrapper can load the same
 | Live API probe | `scripts/probe_live_api.py`: captures a live match to `data/raw/` and prints its timing and field summary |
 | Local checks | `Makefile`: `make check` runs what CI runs |
 | CI | `.github/workflows/pr-check.yml`, `.github/workflows/bible-post-merge.yml` |
+
+## Optional toolkit
+
+Pre-vetted GitHub libraries the Builder may install **just-in-time** in a card's PR when they
+simplify implementation or improve polish. None are mandatory—skip them when the standard library
+or plain CSS is simpler. All frontend additions must still respect
+[ADR-005](DECISIONS.md#adr-005-base-ui-for-frontend-primitives-and-fixed-agent-chats) (Base UI
+only for interactive primitives) and
+[ADR-006](DECISIONS.md#adr-006-web-stack) (plain CSS with custom properties).
+
+| Layer | Library (GitHub) | Package | When to reach for it |
+|---|---|---|---|
+| Backend | [`ijl/orjson`](https://github.com/ijl/orjson) | `orjson` | Fast JSON parsing/serialization for the ~900 rows/s SSE stream and FastAPI responses (M4-3, M4-4). |
+| Backend | [`florimondmanca/httpx-sse`](https://github.com/florimondmanca/httpx-sse) | `httpx-sse` | Clean SSE client on top of `httpx` for `/v1/matches/demo/live/query` (M4-3). |
+| Backend | [`sysid/sse-starlette`](https://github.com/sysid/sse-starlette) | `sse-starlette` | `EventSourceResponse` for streaming live match state from FastAPI to `web/` (M4-4). |
+| Backend | [`shap/shap`](https://github.com/shap/shap) | `shap` | Optional `dev` tool for plots; prefer LightGBM's built-in `pred_contrib=True` TreeSHAP in runtime code (M2-5). |
+| Bridge | [`openapi-ts/openapi-typescript`](https://github.com/openapi-ts/openapi-typescript) | `openapi-typescript`, `openapi-fetch` | Generate strict TypeScript types and a typed fetch client from FastAPI's `/openapi.json` (M4-1, M4-6). |
+| UI style | [`argyleink/open-props`](https://github.com/argyleink/open-props) | `open-props` | Pure CSS custom properties (easings, shadows, scales) that extend `web/src/style.css` with zero JS runtime. |
+| UI style | [`joe-bell/cva`](https://github.com/joe-bell/cva) + [`lukeed/clsx`](https://github.com/lukeed/clsx) | `class-variance-authority`, `clsx` | Clean variant classes for Base UI parts and plain CSS (slot colors, threat severity, live/delayed pills). |
+| UI style | [`phosphor-icons/react`](https://github.com/phosphor-icons/react) | `@phosphor-icons/react` | SVG icons (including Duotone/Fill weights) suited to SoulLedger's dark serif/gold theme. |
+| UI motion | [`barvian/number-flow`](https://github.com/barvian/number-flow) | `@number-flow/react` | Smooth `tabular-nums` transitions for live Win %, souls, CS and `+Win%` updates (M4-7, M4-8). |
+| UI motion | [`motiondivision/motion`](https://github.com/motiondivision/motion) | `motion` | Layout and enter/exit transitions for threat reordering and power-spike alerts (M4-9). |
+| UI data | [`airbnb/visx`](https://github.com/airbnb/visx) or [`recharts/recharts`](https://github.com/recharts/recharts) | `@visx/*` or `recharts` | Win-probability trend and post-match timeline charts with turning-point markers (M4-8, M5-6). |
+| UI data | [`TanStack/table`](https://github.com/TanStack/table) | `@tanstack/react-table` | Headless sorting/grouping for the 12-player scoreboard and WPA table (M4-7, M5-6). |
