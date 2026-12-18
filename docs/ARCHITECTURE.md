@@ -672,17 +672,32 @@ item tier and item value across teams. All hero indicators form the picks
 factor, including unpicked heroes' contributions. Opposing hero matchups
 and allied pair win rates have separate factors.
 
+The picks text names at most two heroes and gives each one's team. Only
+name a picked hero when both its contribution and the sum for all picked
+heroes agree with the full group's sign. Each named pick must contribute
+at least as much in absolute terms as the strongest pick with the opposite
+sign. If no pick qualifies, say "The hero picks are mixed." The amount
+always represents the whole group.
+
 Each factor's `text` describes the snapshot. Its `favors` field follows the
 contribution sign, even when a lead favors the enemy in the model. This
 describes the prediction without claiming cause and effect. At draft only
-picks and historical rates can appear. Missing groups, empty game counts,
-time and sample freshness, and groups below the display limit all count
-toward `other`. The web panel stays on mock data until M4.
+picks and historical rates can appear. Move missing groups, time and sample
+freshness, ties at the displayed precision, and groups below 0.02 in absolute
+raw log odds into `other`, along with any groups outside the top `limit`.
+M4-8 must show `favors` beside the text and handle an empty list. The web
+panel stays on mock data until M4.
 
-On ten M2-8 test matches at draft and minutes 2, 10 and 25, both perspectives
-matched the raw booster score to within 6 × 10⁻¹⁵ after adjusting the sign.
-With the model loaded, 400 calls on the 8 GB Mac took 0.58 ms at the median
-and 0.62 ms at the 95th percentile, excluding snapshot construction.
+The check used 1,000 M2-8 test matches sampled evenly by match ID at draft
+and minutes 1, 2, 5, 15 and 30 where available. Both perspectives on 5,779
+snapshots matched the raw booster score to within 8 × 10⁻¹⁵ after adjusting
+the sign. With the model loaded, 11,558 calls on the 8 GB Mac took 0.57 ms
+at the median and 0.65 ms at the 95th percentile, excluding snapshot construction.
+
+| Sample | Snapshots | Picks shown | Named heroes when picks shown | Fewer than three factors | Empty |
+|---|---:|---:|---:|---:|---:|
+| Draft | 1,000 | 892 | 739 / 892 | 535 | 4 |
+| Later | 4,779 | 2,511 | 2,159 / 2,511 | 712 | 6 |
 
 ## Dual-mode live companion
 

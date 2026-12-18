@@ -140,8 +140,8 @@ def test_draft_only_shows_picks_and_historical_rates(draft):
     assert [f.key for f in a.factors] == ["picks", "matchups", "synergy"]
     assert [f.contribution for f in a.factors] == [4, -2, 1]
     assert [f.contribution for f in b.factors] == [-4, 2, -1]
-    assert a.factors[0].text.startswith("Your picks are Abrams")
-    assert b.factors[0].text.startswith("Your picks are Warden")
+    assert a.factors[0].text == "Abrams (your team) stands out among the picks."
+    assert b.factors[0].text == "Abrams (enemy team) stands out among the picks."
     assert "54.0%" in a.factors[1].text and "46.0%" in b.factors[1].text
     assert "51.0% win rate vs. 48.0%" in a.factors[2].text
     assert "48.0% win rate vs. 51.0%" in b.factors[2].text
@@ -216,8 +216,108 @@ def test_ties_and_fresh_samples_keep_timing_hidden(draft):
         at_sample=1,
     )
     result = top_factors(state, model=model)
-    assert [f.text for f in result.factors] == [
-        "Each team has 2 kills and 2 deaths.",
-        "Each team has destroyed 1 walker.",
+    assert result.factors == ()
+    assert result.other == 10
+    assert result.base_value + result.other == result.raw_score
+
+
+def test_picks_name_at_most_two_agreeing_heroes_and_never_an_absent_hero(draft):
+    names = {21: "Abrams", 22: "Seven", 27: "Warden", 1: "Dynamo"}
+    model = fixed_model(hero_21=-3, hero_22=-2, hero_27=-4, hero_1=-9, hero_28=1)
+    a, b = [
+        top_factors(draft, model=model, team=t, hero_names=names)
+        for t in ("Team0", "Team1")
     ]
-    assert result.other == 7
+    assert a.factors == (
+        Factor(
+            "picks",
+            "Warden (enemy team) and Abrams (your team) stand out among the picks.",
+            -17,
+            "enemy team",
+        ),
+    )
+    assert b.factors == (
+        Factor(
+            "picks",
+            "Warden (your team) and Abrams (enemy team) stand out among the picks.",
+            17,
+            "your team",
+        ),
+    )
+
+
+@pytest.mark.parametrize(
+    "amounts",
+    [
+        dict(hero_21=3, hero_22=2, hero_27=-4),  # Strongest pick opposes the net.
+        dict(hero_21=2, hero_1=-3),  # Absent hero reverses the picked sum.
+        dict(hero_21=1, hero_27=-1, hero_1=1),  # Picked heroes cancel.
+    ],
+)
+def test_mixed_picks_keep_the_full_group_value(draft, amounts):
+    model = fixed_model(**amounts)
+    for team, sign in (("Team0", 1), ("Team1", -1)):
+        result = top_factors(draft, team=team, model=model)
+        (factor,) = result.factors
+        assert factor.text == "The hero picks are mixed."
+        assert factor.contribution == sign * sum(amounts.values())
+        assert (
+            result.base_value + factor.contribution + result.other == result.raw_score
+        )
+
+
+def test_opposing_pick_outweighs_only_second_candidate(draft):
+    model = fixed_model(hero_21=4, hero_22=2, hero_27=-3)
+    result = top_factors(draft, model=model)
+    assert result.factors == (
+        Factor(
+            "picks", "Hero 21 (your team) stands out among the picks.", 3, "your team"
+        ),
+    )
+
+
+def test_threshold_is_inclusive_and_applied_after_grouping(draft):
+    model = fixed_model(
+        hero_21=0.01,
+        hero_27=0.01,
+        counter_rate=-0.02,
+        team0_synergy_rate=1,
+        team1_synergy_rate=-0.981,
+    )
+    for team, sign in (("Team0", 1), ("Team1", -1)):
+        e = top_factors(draft, team=team, model=model)
+        assert [f.key for f in e.factors] == ["picks", "matchups"]
+        assert e.other == pytest.approx(sign * 0.019)
+        assert e.raw_score == pytest.approx(sign * 0.269)
+        assert e.raw_score == pytest.approx(
+            e.base_value + e.other + sum(f.contribution for f in e.factors)
+        )
+
+
+@pytest.mark.parametrize("offset", [0, 0.0001])
+def test_tied_rates_and_items_do_not_displace_untied_factors(draft, offset):
+    model = fixed_model(
+        counter_rate=3,
+        team1_synergy_rate=2,
+        team0_item_souls=-1,
+        team1_tier_1=0.5,
+        team0_deaths=-0.25,
+        hero_21=-0.019,
+    )
+    state = draft | dict(
+        time_s=120,
+        counter_rate=0.5 + offset,
+        team1_synergy_rate=0.51 - offset,
+        team0_item_souls=1600,
+        team1_item_souls=1600,
+        team1_tier_1=2,
+        team0_deaths=1,
+        deaths_diff=1,
+        team0_kd=-1,
+        kd_diff=-1,
+    )
+    result = top_factors(state, model=model)
+    assert [f.key for f in result.factors] == ["tier_1", "combat"]
+    assert result.factors[1].text == "Your team has 1 more death."
+    assert result.other == pytest.approx(3.981)
+    assert result.raw_score == pytest.approx(4.481)

@@ -7,6 +7,9 @@ from math import fsum, isfinite
 from soulledger.timeline import TEAMS
 from soulledger.train_win_model import WinModel
 
+# A shift of 0.02 raw log odds is roughly half a percentage point near 50%.
+MIN_CONTRIBUTION = 0.02
+
 
 @dataclass(frozen=True)
 class Factor:
@@ -70,9 +73,37 @@ def _groups(heroes: list[int]) -> dict[str, tuple[str, ...]]:
     }
 
 
-def _combat(values: list[float], side: int) -> str:
+def _picks(
+    picked: list[tuple[float, int, float]],
+    amount: float,
+    side: int,
+    hero_names: Mapping[int, str],
+) -> str:
+    # Unpicked heroes still count toward amount and can reverse its sign.
+    mixed = "The hero picks are mixed."
+    if fsum(value for value, _, _ in picked) * amount <= 0:
+        return mixed
+    opposing = max(
+        (abs(value) for value, _, _ in picked if value * amount < 0), default=0
+    )
+    names = []
+    own_pick = 1 if side == 0 else -1
+    for value, hero, pick in sorted(picked, key=lambda p: -abs(p[0])):
+        if value * amount <= 0 or abs(value) < opposing:
+            continue
+        team = "your team" if pick == own_pick else "enemy team"
+        names.append(f"{hero_names.get(hero, f'Hero {hero}')} ({team})")
+        if len(names) == 2:
+            break
+    if not names:
+        return mixed
+    verb = "stands" if len(names) == 1 else "stand"
+    return f"{' and '.join(names)} {verb} out among the picks."
+
+
+def _combat(values: list[float], side: int) -> str | None:
     # Each stat is Team0, Team1, difference. K-D adds no new observed value.
-    kills, _, kill_diff, deaths, _, death_diff, *_ = values
+    _, _, kill_diff, _, _, death_diff, *_ = values
     comparisons = []
     for diff, noun in ((kill_diff, "kill"), (death_diff, "death")):
         if side == 1:
@@ -83,51 +114,34 @@ def _combat(values: list[float], side: int) -> str:
             comparisons.append(f"{abs(diff):,.0f} {direction} {noun}{plural}")
     if comparisons:
         return f"Your team has {' and '.join(comparisons)}."
-    return (
-        f"Each team has {kills:g} {'kill' if kills == 1 else 'kills'} "
-        f"and {deaths:g} {'death' if deaths == 1 else 'deaths'}."
-    )
+    return None
 
 
-def _describe(
-    key: str,
-    values: list[float],
-    side: int,
-    heroes: list[int],
-    hero_names: Mapping[int, str],
-) -> str | None:
-    if key == "picks":
-
-        def roster(sign):
-            return ", ".join(
-                hero_names.get(h, f"Hero {h}")
-                for h, pick in zip(heroes, values, strict=True)
-                if pick == sign
-            )
-
-        sign = 1 if side == 0 else -1
-        yours, theirs = roster(sign), roster(-sign)
-        if yours and theirs:
-            return f"Your picks are {yours}. Enemy picks are {theirs}."
-        return None
+def _describe(key: str, values: list[float], side: int) -> str | None:
     if key == "matchups":
+        # Suppress ties at the precision the player sees.
+        if f"{values[0]:.1%}" == "50.0%":
+            return None
         rate = values[0] if side == 0 else 1 - values[0]
         return f"Your heroes average a {rate:.1%} win rate in these matchups."
-    own, enemy = values[side], values[1 - side]
-    if key == "synergy":
-        return f"Your hero pairs average a {own:.1%} win rate vs. {enemy:.1%} for enemy pairs."
-    if not any(values):
-        return None
     if key == "combat":
         return _combat(values, side)
+    own, enemy = values[side], values[1 - side]
+    if own == enemy:
+        return None
+    if key == "synergy":
+        ours, theirs = f"{own:.1%}", f"{enemy:.1%}"
+        if ours == theirs:
+            return None
+        return (
+            f"Your hero pairs average a {ours} win rate vs. {theirs} for enemy pairs."
+        )
 
     diff = abs(own - enemy)
     singular, plural = _STATS[key] if key in _STATS else _PAIRS[key]
-    noun = singular if (diff or own) == 1 else plural
+    noun = singular if diff == 1 else plural
     verb = "has destroyed" if key in _STRUCTURES else "has"
     suffix = " in total" if key == "level" else ""
-    if own == enemy:
-        return f"Each team {verb} {own:,.0f} {noun}{suffix}."
     leader = "Your team" if own > enemy else "The enemy team"
     if key == "net_worth":
         return f"{leader} leads by {diff:,.0f} {noun}."
@@ -144,6 +158,7 @@ def top_factors(
 ) -> Explanation:
     """Rank groups by absolute net contribution. Positive favors the chosen team.
 
+    The limit is a ceiling. All groups may fall into other.
     Base, contributions, other and score are raw log odds before Platt calibration.
     Pass a loaded model and hero ID-to-name map for repeated live calls.
     """
@@ -162,17 +177,24 @@ def top_factors(
     hidden = []
     for key, columns in _groups(model.hero_ids).items():
         amount = fsum(contributions[c] for c in columns)
-        if not amount:
-            continue
         values = [snapshot[c] for c in columns]
-        draft = snapshot["time_s"] == 0 and key not in ("picks", "matchups", "synergy")
-        text = None
         if (
-            key != "timing"
-            and not draft
-            and all(v is not None and isfinite(v) for v in values)
+            abs(amount) < MIN_CONTRIBUTION
+            or key == "timing"
+            or (snapshot["time_s"] == 0 and key not in ("picks", "matchups", "synergy"))
+            or any(v is None or not isfinite(v) for v in values)
         ):
-            text = _describe(key, values, side, model.hero_ids, hero_names or {})
+            hidden.append(amount)
+            continue
+        if key == "picks":
+            picked = [
+                (contributions[c], hero, pick)
+                for c, hero, pick in zip(columns, model.hero_ids, values, strict=True)
+                if pick in (-1, 1)
+            ]
+            text = _picks(picked, amount, side, hero_names or {})
+        else:
+            text = _describe(key, values, side)
         if text:
             favors = "your team" if amount > 0 else "enemy team"
             factors.append(Factor(key, text, amount, favors))

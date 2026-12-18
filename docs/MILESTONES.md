@@ -251,6 +251,8 @@ builds, with the delay labeled.
     Guard against missing or disconnected players. `Scoreboard` assumes 12 rows in fixed order.
 - [ ] **M4-8** `ui`: Win probability display with top factors
   - Goal: current win probability, its trend over the match so far, and the top factors.
+    Always show `favors` beside each factor's text, even when the model favors
+    the team behind on that stat. Allow fewer than three factors or none.
   - Done when: a component test renders a recorded state.
 - [ ] **M4-9** `ui`: "Who Counters You" panel with power-spike alerts
   - Goal: ranked threats with reasons, and alerts when a threat spikes.
