@@ -8,6 +8,7 @@ Managed by `.github/workflows/bible-post-merge.yml` via `scripts/sync_bible.py -
 Do not edit between the markers.
 
 <!-- PR-LOG:START -->
+- #14: [M2-4: Calibrated time-series win probability model](https://github.com/cadenbrannan2004-pixel/Soul-Ledger/pull/14), merged 2026-12-18
 - #13: [M2-3: Draft-only baseline at t = 0](https://github.com/cadenbrannan2004-pixel/Soul-Ledger/pull/13), merged 2026-12-18
 - #12: [M2-2: Training dataset builder](https://github.com/cadenbrannan2004-pixel/Soul-Ledger/pull/12), merged 2026-12-18
 - #11: [M2-1: Live-safe snapshot features at time t](https://github.com/cadenbrannan2004-pixel/Soul-Ledger/pull/11), merged 2026-12-18
