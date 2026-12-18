@@ -261,3 +261,34 @@ require rebuilding the interactions when the service arrives.
 
 Node is required for local checks. Panels receive typed props so service responses can
 replace fixtures without changing their rendering. Browser layout still needs visual review.
+
+## ADR-007: LightGBM for snapshot win probability
+
+**Status:** Accepted
+**Date:** 2026-12-18
+
+### Context
+
+The draft baseline uses a linear combination of roster and prior features. During a
+game, the meaning of an economy lead depends on elapsed time and objective state.
+Many sampled stats are unavailable at draft. M2-4 needs one model across those states
+and probabilities that can be checked against observed win rates.
+
+### Decision
+
+Use LightGBM binary gradient-boosted trees on the live-safe snapshot vector.
+LightGBM learns interactions, handles missing values and can save the tree ensemble
+and feature names as text. Fit a single Platt calibration on raw scores from held-out
+validation matches after choosing tree count and training weights on other matches.
+
+### Rejected options
+
+XGBoost also supports missing values and nonlinear interactions. The owner chose
+LightGBM for this implementation. Extending the NumPy logistic regression would
+require designing interactions and missing-value indicators explicitly.
+
+### Consequences
+
+Training and serving require LightGBM and its OpenMP runtime. macOS users install
+`libomp` with Homebrew. Store the native model text, hero catalog and calibration
+parameters together. Keep the draft baseline for comparisons on the same matches.

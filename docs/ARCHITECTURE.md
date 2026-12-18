@@ -401,10 +401,8 @@ trains the benchmark every later model must beat. It reads only the `t = 0` row 
 match: the signed hero indicators for the sidecar's pinned `hero_ids` plus the pre-match
 `counter_rate` and both `synergy_rate`s (a missing pair rate counts as 0.5). Any other
 feature is rejected when fitting and when loading. Features are standardized and fitted
-with L2 logistic regression by Newton's method in numpy. `numpy` is the only added runtime
-dependency. scikit-learn would bring SciPy and pickled models for one solver and three
-metrics. The M2-4 ADR chooses the library for the main model. The penalty is tuned by `valid`
-log loss for two candidates: the full draft model and a prior-only model on the three
+with L2 logistic regression by Newton's method in NumPy. ADR-007 covers the main model.
+The penalty is tuned by `valid` log loss for two candidates: the full draft model and a prior-only model on the three
 rates. Whichever has the lower `valid` log loss is refit on `train` plus `valid` and
 saved. `test` is scored once for both candidates and the Team0 base rate. At `t = 0`
 there is one row per match, so the metrics are per match.
@@ -429,6 +427,85 @@ snapshot rows; 8,000 train, 1,000 valid and 1,000 test matches). Valid log loss 
 The 44 hero indicators are collinear with the pair rates, which come from millions of
 matches, and add noise with 8,000 training matches. The draft model's calibration bins agree within about 0.09 of
 their observed rates where they hold at least 40 matches.
+
+### Calibrated win model (M2-4)
+
+`python -m soulledger.train_win_model` fits one LightGBM binary classifier across all
+minutes (ADR-007). It selects the 112 M2-1 features by name. Only `time_s` encodes
+elapsed time. Missing inputs become NaN. The trainer checks that each match has one
+split, one label and one draft. Neither training nor evaluation depends on Parquet
+row order.
+
+`WinModel.load().predict(vector)` returns the calibrated Team0 probability.
+The git-ignored `models/win_model.json` contains the native booster text with the
+ordered feature names, pinned `hero_ids`, and the intercept and slope for
+`sigmoid(intercept + slope * raw_score)`. Prediction rejects a different catalog.
+The adjacent `win_model.metrics.json` holds validation and test scores plus the
+phase bins used by `scripts/plot_calibration.py`.
+
+**Protocol.** Alternate sorted validation match IDs between selection and calibration.
+For each weighting scheme, stop after 20 rounds without improvement in selection
+log loss, up to 300 trees. Choose the lowest per-row selection log loss because the
+live forecast updates throughout play. Fit the Platt sigmoid once on the remaining
+validation matches. The test split plays no role in these choices.
+
+**Full-day results** (2026-12-18). The local Normal export yielded 116,510 matches
+and 4,229,061 snapshots. Starts run from December 16 at 17:24 UTC through December
+17 at 15:53 UTC. This measures a later window of the same day of data. Performance
+on future patches is unknown.
+
+| Chronological split | Matches | Rows |
+|---|---:|---:|
+| Train | 93,207 | 3,388,541 |
+| Valid, selection | 5,826 | 210,155 |
+| Valid, calibration | 5,826 | 210,415 |
+| Test | 11,651 | 419,950 |
+
+For equal-match training, each row gets weight proportional to `1 / rows_per_match`,
+normalized to mean one. The weighted scores give each match total weight one.
+Weighted AUC compares positive and negative rows using the product of their weights,
+with half credit for ties.
+
+| Training weights | Best trees | Selection log loss per row | Selection log loss per match |
+|---|---:|---:|---:|
+| Uniform | 293 | 0.54431 | 0.52381 |
+| Equal match | 298 | 0.54398 | 0.52203 |
+
+Equal-match training won narrowly on the primary measure and also improved
+equal-match log loss. Both best iterations were close to the 300-tree cap.
+The saved model uses 298 trees and per-row Platt calibration (intercept −0.02877,
+slope 0.96528).
+
+The original M2-3 artifact was fitted on 9,000 of these 11,651 test matches. Its
+scores below are diagnostic only. For the comparison, the trainer reruns M2-3 on
+the full dataset, still selecting on validation and refitting on train plus valid.
+Each baseline's draft prediction stays constant for the whole game. At draft there
+is one row per game, so both weightings coincide.
+
+The refit selected the hero and pair-rate model (L2 0.01). LightGBM improved all
+three metrics over the full timeline under either weighting. **At draft, the
+refitted M2-3 model won on all three metrics.**
+
+| Test sample | Model | Log loss | Brier | AUC |
+|---|---|---:|---:|---:|
+| Draft | LightGBM | 0.66425 | 0.23591 | 0.63548 |
+| Draft | M2-3 refit | 0.66256 | 0.23516 | 0.63848 |
+| Draft | M2-3 original, overlap | 0.66434 | 0.23602 | 0.63393 |
+| All rows | LightGBM | 0.54063 | 0.18362 | 0.79650 |
+| All rows | M2-3 refit | 0.66621 | 0.23688 | 0.63056 |
+| All rows | M2-3 original, overlap | 0.66811 | 0.23781 | 0.62527 |
+| Equal match | LightGBM | 0.51888 | 0.17503 | 0.81559 |
+| Equal match | M2-3 refit | 0.66256 | 0.23516 | 0.63848 |
+| Equal match | M2-3 original, overlap | 0.66434 | 0.23602 | 0.63393 |
+
+**Phase calibration.** The charts show the mean predicted probability and actual
+Team0 win rate in each nonempty 10-point probability bin. Hollow points have fewer
+than 50 rows. The bars show snapshot counts. Multiple snapshots of a game share
+its result. Some bins still underpredict Team0 wins. For example, late-game
+predictions in the 20–30% bin averaged 24.8% against 28.3% observed.
+
+[Draft at 0:00](calibration/draft.png) · [Early at minutes 1–9](calibration/early.png) ·
+[Mid at 10–24](calibration/mid.png) · [Late at 25+](calibration/late.png)
 
 ## Dual-mode live companion
 
@@ -459,7 +536,7 @@ the last known state.
 | `dataset.py` | Implemented (M2-2) | Minute snapshots, chronological splits and labeled Parquet export. |
 | `features.py` | Implemented (M2-1) | Team0 snapshot features with pre-match priors, economy, sample ages, items and objectives. |
 | `baseline.py` | Implemented (M2-3) | Draft-only logistic regression baseline at `t = 0`, its metrics and a JSON model loader. |
-| `train_win_model.py` | Stub (M2) | Trains and calibrates the win probability model; writes artifacts to `models/`. |
+| `train_win_model.py` | Implemented (M2-4) | Fits, calibrates, evaluates and loads the LightGBM win model. |
 | `explain.py` | Stub (M2) | SHAP explanations of a prediction and the "Who Counters You" threat ranker. |
 | `recommender.py` | Stub (M3) | Counter-item recommender (`+Win%` per candidate item, reason tags) and community build ranker. |
 | `service/app.py` | Stub (M4) | FastAPI app: matchup, prediction, threats, items, builds, and post-match endpoints. |

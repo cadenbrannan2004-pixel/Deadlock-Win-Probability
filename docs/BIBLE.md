@@ -143,7 +143,7 @@ hand. CI fails if it is stale.
 | `src/soulledger/analytics.py` | 223 | implemented |
 | `src/soulledger/api.py` | 243 | implemented |
 | `src/soulledger/assets.py` | 87 | implemented |
-| `src/soulledger/baseline.py` | 210 | implemented |
+| `src/soulledger/baseline.py` | 220 | implemented |
 | `src/soulledger/config.py` | 16 | implemented |
 | `src/soulledger/dataset.py` | 171 | implemented |
 | `src/soulledger/explain.py` | 0 | stub |
@@ -154,9 +154,9 @@ hand. CI fails if it is stale.
 | `src/soulledger/service/app.py` | 0 | stub |
 | `src/soulledger/service/live.py` | 0 | stub |
 | `src/soulledger/timeline.py` | 179 | implemented |
-| `src/soulledger/train_win_model.py` | 0 | stub |
+| `src/soulledger/train_win_model.py` | 251 | implemented |
 
-16 modules: 9 implemented, 7 stub. Lines are non-empty lines.
+16 modules: 10 implemented, 6 stub. Lines are non-empty lines.
 
 ### Test inventory (`tests/`)
 
@@ -174,8 +174,9 @@ hand. CI fails if it is stale.
 | `tests/test_snapshot_assets.py` | 1 |
 | `tests/test_sync_bible.py` | 24 |
 | `tests/test_timeline.py` | 14 |
+| `tests/test_train_win_model.py` | 5 |
 
-137 tests in 12 files.
+142 tests in 13 files.
 
 ### Milestone progress (`docs/MILESTONES.md`)
 
@@ -183,13 +184,13 @@ hand. CI fails if it is stale.
 | --- | ---: | --- |
 | Milestone 0: Project Foundation & Living Bible | 7/7 | complete |
 | Milestone 1: Data Layer, Game Assets & Deadlock API Clients | 7/7 | complete |
-| Milestone 2: Win Probability, Threat & Explainability Engine | 3/7 | in progress |
+| Milestone 2: Win Probability, Threat & Explainability Engine | 4/7 | in progress |
 | Milestone 3: Counter-Item & Community Build Recommender | 0/4 | planned |
 | Milestone 4: Section 1 MVP — Live In-Game Companion Web App | 1/12 | in progress |
 | Milestone 5: Section 2 — Post-Match Companion | 0/6 | planned |
 | Milestone 6: Section 3 — Build Playground & Desktop Packaging | 0/5 | planned |
 
-18/48 cards complete across 7 milestones.
+19/48 cards complete across 7 milestones.
 
 ### Architecture decisions (`docs/DECISIONS.md`)
 
@@ -201,6 +202,7 @@ hand. CI fails if it is stale.
 | ADR-004 | Live Broadcast Mode Data Contract | Accepted |
 | ADR-005 | Base UI for frontend primitives and fixed agent chats | Accepted |
 | ADR-006 | Web stack | Accepted |
+| ADR-007 | LightGBM for snapshot win probability | Accepted |
 
-6 ADRs recorded.
+7 ADRs recorded.
 <!-- AUTO-SYNC:END -->

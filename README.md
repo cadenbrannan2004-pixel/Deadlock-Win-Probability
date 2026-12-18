@@ -9,6 +9,7 @@ decisions and live project status. AI agents: read [AGENTS.md](AGENTS.md) first.
 ## Setup
 
 Use Python 3.11 or newer. Node.js 22.12+ works locally. CI uses the version pinned in `.nvmrc`.
+On macOS, run `brew install libomp` first for LightGBM’s OpenMP runtime.
 
 ```bash
 python3 -m venv .venv
@@ -52,6 +53,23 @@ before the loaded watermark to reduce bias toward short games. This writes `data
 and `training-2000.json` with split boundaries and counts. Omit the limit to build
 `training.parquet` and `training.json` from all eligible matches. The first run
 fetches assets and historical analytics for each uncached match day.
+
+## Train the win model
+
+Build the full snapshots above, then run these commands from the repository root.
+
+```bash
+.venv/bin/python -m soulledger.train_win_model
+.venv/bin/python scripts/plot_calibration.py
+```
+
+Training saves the calibrated model, the M2-3 baseline refitted on the same dataset
+and their metrics under `models/`. To also score a previously saved draft model,
+append `--legacy models/draft_baseline.json` to the training command. Check for
+training overlap before interpreting that score. Plotting uses the development
+dependency Matplotlib and writes four test diagrams to `docs/calibration/`.
+See [M2-4 results](docs/ARCHITECTURE.md#calibrated-win-model-m2-4) for the split
+and weighting rules.
 
 ## Common commands
 
