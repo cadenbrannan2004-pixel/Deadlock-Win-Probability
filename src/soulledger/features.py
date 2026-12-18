@@ -19,6 +19,7 @@ CREDIT_MID_BOSS_CLAIM_AT_KILL = False
 
 Rates = Mapping[tuple[int, int], float]
 PairCounts = Mapping[tuple[int, int], int]
+HeroRates = Mapping[int, float]
 Vector = dict[str, int | float | None]
 OBJECTIVES = {
     "Tier1Lane": "guardians",
@@ -38,11 +39,12 @@ class Priors:
     items: Mapping[int, Item]
     hero_ids: tuple[int, ...]
     counter_matches: PairCounts = field(default_factory=dict)
+    hero_win_rates: HeroRates = field(default_factory=dict)
 
 
 @dataclass
 class _RateEntry:
-    values: tuple[Rates, Rates, PairCounts] | None = None
+    values: tuple[Rates, Rates, PairCounts, HeroRates] | None = None
 
 
 @lru_cache(maxsize=16)
@@ -53,13 +55,15 @@ def _rates(base_url: str, cache_dir: Path, midnight: int) -> _RateEntry:
 
 def _fetch_rates(
     client: DeadlockAPIClient, midnight: int
-) -> tuple[Rates, Rates, PairCounts]:
+) -> tuple[Rates, Rates, PairCounts, HeroRates]:
     filters = analytics.Filters(
         min_unix_timestamp=midnight - 14 * analytics.DAY,
         max_unix_timestamp=midnight - 1,
     )
     counters = {}
     counts = {}
+    wins: Counter[int] = Counter()
+    games: Counter[int] = Counter()
     for row in analytics.hero_counter_stats(
         client, filters=filters, same_lane_filter=False, ttl_s=None
     ):
@@ -67,6 +71,9 @@ def _fetch_rates(
             pair = (row.hero_id, row.enemy_hero_id)
             counters[pair] = row.wins / row.matches_played
             counts[pair] = row.matches_played
+            # Each hero's appearances are repeated across its opponents.
+            wins[row.hero_id] += row.wins
+            games[row.hero_id] += row.matches_played
     synergy = {
         (min(r.hero_id1, r.hero_id2), max(r.hero_id1, r.hero_id2)): r.wins
         / r.matches_played
@@ -77,6 +84,7 @@ def _fetch_rates(
         MappingProxyType(counters),
         MappingProxyType(synergy),
         MappingProxyType(counts),
+        MappingProxyType({h: wins[h] / n for h, n in games.items()}),
     )
 
 
@@ -87,8 +95,16 @@ def build_priors(client: DeadlockAPIClient, cutoff: int, assets: GameAssets) -> 
     if entry.values is None:
         entry.values = _fetch_rates(client, midnight)
     hero_ids = tuple(sorted(h.id for h in assets.heroes.by_id.values() if h.selectable))
-    counters, synergy, counts = entry.values
-    return Priors(midnight - 1, counters, synergy, assets.items.by_id, hero_ids, counts)
+    counters, synergy, counts, hero_win_rates = entry.values
+    return Priors(
+        midnight - 1,
+        counters,
+        synergy,
+        assets.items.by_id,
+        hero_ids,
+        counts,
+        hero_win_rates,
+    )
 
 
 def item_souls(held: Iterable[Item]) -> int:

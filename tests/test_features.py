@@ -1,5 +1,6 @@
 """Use the same twelve-player replay as M1-5 for the M2 snapshot contract."""
 
+import json
 from copy import deepcopy
 from dataclasses import replace
 from pathlib import Path
@@ -148,7 +149,12 @@ def test_prior_builder_uses_completed_days_and_cache(tmp_path, priors):
         requests.append(request)
         endpoint = request.url.path.rsplit("/", 1)[1]
         data = Path(__file__).with_name("fixtures") / (endpoint + ".json")
-        return httpx.Response(200, content=data.read_bytes())
+        rows = json.loads(data.read_bytes())
+        if endpoint == "hero-counter-stats":
+            rows.append(
+                {**rows[0], "enemy_hero_id": 1, "wins": 100, "matches_played": 200}
+            )
+        return httpx.Response(200, json=rows)
 
     with DeadlockAPIClient(
         cache_dir=tmp_path, transport=httpx.MockTransport(replay)
@@ -159,6 +165,9 @@ def test_prior_builder_uses_completed_days_and_cache(tmp_path, priors):
         assert prior.hero_ids == (1, 20)
         assert prior.window_end == 1797465599
         assert prior.counter_matches[20, 66] == 89681
+        assert prior.hero_win_rates[20] == pytest.approx((43479 + 100) / (89681 + 200))
+        assert prior.hero_win_rates[25] == pytest.approx(55934 / 113484)
+        assert 66 not in prior.hero_win_rates
         assert requests[0].url.params["same_lane_filter"] == "false"
         assert prior.counters[20, 66] == pytest.approx(43479 / 89681)
         assert prior.synergy[1, 2] == pytest.approx(100279 / 180492)
@@ -175,6 +184,7 @@ def test_prior_builder_uses_completed_days_and_cache(tmp_path, priors):
         cached = build_priors(other, 1797531405, assets)
         assert cached.counters is prior.counters
         assert cached.counter_matches is prior.counter_matches
+        assert cached.hero_win_rates is prior.hero_win_rates
         assert cached.synergy is prior.synergy
     with DeadlockAPIClient(
         cache_dir=tmp_path / "other", transport=httpx.MockTransport(replay)

@@ -24,6 +24,7 @@ def priors():
         window_end=0,
         hero_ids=tuple(range(21, 33)),
         counters=rates,
+        hero_win_rates=dict.fromkeys(range(21, 33), 0.5),
         counter_matches={pair: 20 if pair == (29, 21) else 2000 for pair in rates},
         synergy={},
         items={
@@ -40,15 +41,19 @@ def test_draft_uses_enemy_wins_with_shrinkage_and_no_live_data(match_rows, prior
     assert [r.hero_id for r in ranked] == [28, 30, 29, 31, 32, 27]
     assert [r.score for r in ranked] == pytest.approx([5, 2.5, 0, 0, 0, -5])
     assert ranked[0].matchup_rate == 0.6 and ranked[0].matches == 2000
-    assert ranked[0].reason == "Won 60.0% of 2,000 matches against your hero."
+    assert ranked[0].expected_rate == 0.5
+    assert ranked[0].reason == (
+        "Does better against your hero than expected (60.0% wins, "
+        "an estimated 50 extra wins per 1,000 games)."
+    )
     assert ranked[2].matches == 20 and ranked[2].matchup_rate == 1
     assert ranked[3].matches == 0 and ranked[3].matchup_rate is None
     assert (
         ranked[2].reason
         == ranked[3].reason
-        == "Too little matchup history and no clear live advantage."
+        == "Too little history to judge this matchup."
     )
-    assert ranked[-1].reason == "No clear advantage stands out."
+    assert ranked[-1].reason == "No clear counter advantage against your hero."
     assert all(r.net_worth is None and r.item_souls is None for r in ranked)
     assert (
         rank_threats(replace(state, players=state.players[::-1]), 21, priors) == ranked
@@ -162,3 +167,66 @@ def test_invalid_roster_and_cutoffs(match_rows, priors):
         rank_threats(state, 21, replace(priors, window_end=state.start_time))
     with pytest.raises(ValueError, match="future stat"):
         rank_threats(replace(state, time_s=39), 21, priors)
+
+
+def test_real_counter_outranks_stronger_hero_and_depends_on_player(match_rows, priors):
+    state = Timeline(match_rows, item_ids=priors.items).state_at(0)
+    # 27 wins more overall, but does worse than expected against 21.
+    rates = {(27, 21): 0.51, (28, 21): 0.44, (27, 22): 0.60, (28, 22): 0.47}
+    history = replace(
+        priors,
+        counters=rates,
+        counter_matches=dict.fromkeys(rates, 98000),
+        hero_win_rates={21: 0.56, 22: 0.50, 27: 0.58, 28: 0.49},
+    )
+    against_strong = rank_threats(state, 21, history)
+    assert against_strong[-1].hero_id == 27
+    first = against_strong[0]
+    assert first.hero_id == 28 and first.matchup_rate == 0.44
+    assert first.expected_rate == pytest.approx(0.43)
+    assert first.matchup_points == pytest.approx(0.98)
+    assert first.reason == (
+        "Does better against your hero than expected (44.0% wins, "
+        "an estimated 10 extra wins per 1,000 games)."
+    )
+    assert rank_threats(state, 22, history)[0].hero_id == 27
+
+
+def test_missing_overall_rate_or_small_edge_cannot_claim_counter(match_rows, priors):
+    state = Timeline(match_rows, item_ids=priors.items).state_at(0)
+    rates = {(27, 21): 0.509, (28, 21): 0.6}
+    history = replace(
+        priors,
+        counters=rates,
+        hero_win_rates={21: 0.5, 27: 0.5},
+    )
+    first, second, *_ = rank_threats(state, 21, history)
+    assert first.hero_id == 27 and first.matchup_points == pytest.approx(0.45)
+    assert first.reason_kind == "none"
+    assert second.matchup_rate == 0.6 and second.expected_rate is None
+    assert second.matchup_points == 0 and second.reason_kind == "none"
+
+
+def test_two_small_live_leads_together_explain_first_place(match_rows, priors):
+    state = Timeline(match_rows, item_ids=priors.items).state_at(70)
+    players = tuple(
+        replace(
+            player,
+            stats=replace(
+                player.stats, net_worth=10300 if player.hero_id == 27 else 10000
+            ),
+            items=(103, 101) if player.hero_id == 27 else (103,),
+        )
+        for player in state.players
+    )
+    # 400 souls above the median in held items, worth 0.625 points.
+    items = {**priors.items, 101: replace(priors.items[101], cost=400)}
+    history = replace(priors, counters={}, items=items)
+    first = rank_threats(replace(state, players=players), 21, history)[0]
+    assert first.hero_id == 27 and first.reason_kind == "resources"
+    assert first.economy_points == pytest.approx(0.6)
+    assert first.item_points == pytest.approx(0.625)
+    assert first.reason == (
+        "Net worth (10,300 souls) and items (6,800 souls) "
+        "are both above the enemy team's median."
+    )

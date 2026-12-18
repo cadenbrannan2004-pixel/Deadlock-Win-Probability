@@ -8,11 +8,12 @@ from typing import Literal
 from soulledger.features import Priors, item_souls
 from soulledger.timeline import TEAMS, MatchState
 
-# Hand-chosen scoring scales, not fitted probabilities.
 MIN_MATCHES = 100
 PRIOR_MATCHES = 2_000
 SOUL_FLOOR = 5_000
-MIN_REASON_POINTS = 1.0
+# Roughly three median sampling errors in the validation priors.
+MIN_MATCHUP_POINTS = 0.5
+MIN_LIVE_POINTS = 1.0
 
 
 @dataclass(frozen=True)
@@ -26,18 +27,27 @@ class Threat:
     economy_points: float
     item_points: float
     matchup_rate: float | None
+    expected_rate: float | None
     matches: int
     net_worth: int | None
     item_souls: int | None
-    reason_kind: Literal["matchup", "economy", "items", "none"]
+    reason_kind: Literal["matchup", "economy", "items", "resources", "none"]
     reason: str
 
 
-def _matchup(rate: float | None, matches: int) -> float:
-    if rate is None or matches < MIN_MATCHES:
+def _expected(priors: Priors, enemy: int, selected: int) -> float | None:
+    enemy_rate = priors.hero_win_rates.get(enemy)
+    selected_rate = priors.hero_win_rates.get(selected)
+    if enemy_rate is None or selected_rate is None:
+        return None
+    return min(1.0, max(0.0, 0.5 + enemy_rate - selected_rate))
+
+
+def _matchup(rate: float | None, expected: float | None, matches: int) -> float:
+    if rate is None or expected is None or matches < MIN_MATCHES:
         return 0.0
-    # Percentage points above even after adding an equal number of wins and losses.
-    return 100 * (rate - 0.5) * matches / (matches + PRIOR_MATCHES)
+    # One point per percentage point after shrinking toward the expected rate.
+    return 100 * (rate - expected) * matches / (matches + PRIOR_MATCHES)
 
 
 def _relative(values: list[int | None], weight: float) -> list[float]:
@@ -70,7 +80,11 @@ def rank_threats(state: MatchState, hero_id: int, priors: Priors) -> list[Threat
     pairs = [(p.hero_id, hero_id) for p in enemies]
     rates = [priors.counters.get(pair) for pair in pairs]
     counts = [priors.counter_matches.get(pair, 0) for pair in pairs]
-    matchup = [_matchup(r, n) for r, n in zip(rates, counts, strict=True)]
+    expected = [_expected(priors, *pair) for pair in pairs]
+    matchup = [
+        _matchup(r, baseline, n)
+        for r, baseline, n in zip(rates, expected, counts, strict=True)
+    ]
     worth = [p.stats.net_worth if state.time_s and p.stats else None for p in enemies]
     items = [
         item_souls(priors.items[i] for i in p.items)
@@ -86,24 +100,43 @@ def rank_threats(state: MatchState, hero_id: int, priors: Priors) -> list[Threat
     for i, enemy in enumerate(enemies):
         # A shared matchup advantage cannot distinguish these enemies.
         matchup_edge = matchup[i] if matchup[i] > weakest_matchup else 0.0
-        best = max(matchup_edge, economy[i], inventory[i])
-        if best < MIN_REASON_POINTS:
-            kind = "none"
-            if rates[i] is None or counts[i] < MIN_MATCHES:
-                reason = "Too little matchup history and no clear live advantage."
-            else:
-                reason = "No clear advantage stands out."
-        elif best == matchup_edge:
+        live = max(economy[i], inventory[i])
+        # Two modest leads can together explain a high rank.
+        combined = (
+            live < MIN_LIVE_POINTS and economy[i] + inventory[i] >= MIN_LIVE_POINTS
+        )
+        if combined:
+            live = economy[i] + inventory[i]
+        if matchup_edge >= MIN_MATCHUP_POINTS and (
+            live < MIN_LIVE_POINTS or matchup_edge >= live
+        ):
             kind = "matchup"
-            reason = f"Won {rates[i]:.1%} of {counts[i]:,} matches against your hero."
-        elif best == economy[i]:
+            reason = (
+                f"Does better against your hero than expected ({rates[i]:.1%} wins, "
+                f"an estimated {10 * matchup_edge:.0f} extra wins per 1,000 games)."
+            )
+        elif combined:
+            kind = "resources"
+            reason = (
+                f"Net worth ({worth[i]:,} souls) and items ({items[i]:,} souls) "
+                "are both above the enemy team's median."
+            )
+        elif live >= MIN_LIVE_POINTS and live == economy[i]:
             kind = "economy"
             reason = f"Net worth is {worth[i]:,} souls, above the enemy team's median."
-        else:
+        elif live >= MIN_LIVE_POINTS:
             kind = "items"
             reason = (
                 f"Holds {items[i]:,} souls in items, above the enemy team's median."
             )
+        else:
+            kind = "none"
+            if rates[i] is None or expected[i] is None or counts[i] < MIN_MATCHES:
+                reason = "Too little history to judge this matchup."
+            elif state.time_s == 0:
+                reason = "No clear counter advantage against your hero."
+            else:
+                reason = "No clear advantage stands out."
         ranked.append(
             Threat(
                 hero_id=enemy.hero_id,
@@ -113,6 +146,7 @@ def rank_threats(state: MatchState, hero_id: int, priors: Priors) -> list[Threat
                 economy_points=economy[i],
                 item_points=inventory[i],
                 matchup_rate=rates[i],
+                expected_rate=expected[i],
                 matches=counts[i],
                 net_worth=worth[i],
                 item_souls=items[i],

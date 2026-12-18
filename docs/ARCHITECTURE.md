@@ -709,16 +709,18 @@ values, a reason kind and a line of text. Higher scores rank first, with ties
 ordered by hero ID then slot. Scores are relative ranking points. They have
 no probability interpretation.
 
-The score sums three terms with hand-chosen weights and thresholds.
+The score sums three terms. Only the matchup term applies at draft.
 
-- **Matchup.** At hero select this is the entire score. Use the enemy's
-  whole-match win rate `r` against the selected hero over the preceding 14
-  complete UTC days ([ADR-009](DECISIONS.md#adr-009-whole-match-counters-for-threat-ranking)).
-  Keep the count `n` from the existing counter response. Look up
-  `(enemy_hero_id, selected_hero_id)` because the first hero earns the wins.
-  Missing pairs or fewer than 100 games contribute zero. Otherwise use
-  `100 × (r − 0.5) × n / (n + 2000)`. Adding 1,000 wins and 1,000 losses
-  pulls small samples toward even.
+- **Matchup.** Use whole-match results over the preceding 14 complete UTC
+  days ([ADR-009](DECISIONS.md#adr-009-whole-match-counters-for-threat-ranking)).
+  Look up `(enemy_hero_id, selected_hero_id)` because the first hero earns
+  the wins. For each hero, divide total wins by total games across its
+  opponents in the same response. The expected enemy win rate is
+  `0.5 + enemy overall rate − selected hero overall rate`, bounded to [0, 1].
+  The score is `100 × (observed − expected) × n / (n + 2000)`. The extra
+  2,000 games at the expected rate shrink small samples toward zero edge.
+  Missing rates or fewer than 100 games contribute zero. The sample limits
+  are hand-chosen. The win model still gets the original pair rates.
 - **Economy.** Compare the latest known net worth to the median of the six
   enemies. Divide the difference by the larger of that median and 5,000
   souls, clamp to ±0.5 and multiply by 20. The floor limits early swings
@@ -728,39 +730,87 @@ The score sums three terms with hand-chosen weights and thresholds.
   worth. Count only current inventory, excluding the tier 5 price placeholder
   of 9,999. An item price says nothing about a specific counter effect.
 
-Both live terms are zero at draft. Later, a missing stat sample disables the
-economy term for all six, and an unknown item ID disables the item term for
-all six. Each signal can still be used independently. Future samples and prior
-windows that reach match start are rejected. The ranker needs no neutral kills.
+The live weights and caps are hand-chosen. A missing sample disables economy
+for all six, and an unknown item ID disables items for all six. Each signal
+can still be used independently. Reject future samples and prior windows
+that reach match start. The ranker needs no neutral kills.
 
-The reason describes the largest positive component worth at least one point.
-A matchup must also score above at least one other enemy's matchup. Report
-the observed win rate and count or the observed resource value. If nothing
-qualifies, say so and flag insufficient matchup history where applicable.
+M4-9 gets the observed `matchup_rate`, `expected_rate` and `matches`.
+The reason gives the largest qualifying positive contribution. A matchup
+must beat at least one other matchup and reach 0.5 points after shrinkage.
+Express its estimated edge as extra wins per 1,000 games. A live term needs
+one point. When both live terms fall short but together reach one point,
+consider their sum and describe both under `resources`. If no signal clears
+its threshold, say so even if several small signals add up to a positive score.
 
 #### Replay check
 
-For every player in the 11,651 M2-8 test matches, rank the enemies at draft,
-15:00 and 25:00 while the match is still running. Skip the two ambiguous
-selections in one match with the same hero on both teams. For each death
-credited to an enemy in the next five minutes, look up the killer's slot in
-that earlier list. Count repeated deaths separately. The table shows the
-share of those kills credited to the first enemy or the first three together.
-A random order averages 16.67% and 50%, respectively.
+The original matchup score compared the enemy's win rate to 50%. In the
+Dec 18 priors, accounting for both heroes' overall rates removed 97.6% of
+the variation across enemies with the selected hero held fixed. The
+remaining differences had a standard deviation of 0.50 percentage points
+and a maximum absolute value of 1.89 points across 1,892 pairs.
 
-| At | Matches | Enemy kills | First | First three | First by matchup alone | First by net worth alone | First by both live terms |
-|---|---:|---:|---:|---:|---:|---:|---:|
-| Draft | 11,651 | 75,330 | 15.69% | 49.27% | 15.69% | — | — |
-| 15:00 | 11,566 | 130,626 | 22.05% | 57.00% | 14.97% | 24.05% | 24.41% |
-| 25:00 | 11,032 | 118,458 | 23.40% | 58.20% | 16.60% | 25.20% | 25.10% |
+**Validation.** We pooled deaths in the 11,651 M2-8 validation matches in the
+five minutes after 15:00 and 25:00. The share credited to the first enemy
+was 25.25%, 25.20%, 25.16% and 25.10% at scales of 100, 150, 200 and 250
+respectively (25.21% with live terms alone). We chose 100, also best for the
+first three combined. Differences were small. For each validation prior
+window, median pair sampling error `sqrt(r × (1 − r) / n)` was about 0.15
+percentage points. We rounded three times that up to the next tenth for
+a display threshold of 0.5 points. This heuristic does not establish
+statistical significance. The earlier review had explored two scales on
+test. We fixed both choices from validation before the revised ranker's
+single test run.
 
-The draft ranking fell below chance on this measure. Later, kill share
-decreased at each successive rank, but either live comparison alone picked
-the killer more often than the combined score. Whole-match results added no
-demonstrated benefit for predicting kill credit. This check covers two UTC
-dates and misses assists, positioning and threats that force retreats.
-It measures who got credit given a death, with no adjustment for who shared a
-lane. We did not fit the weights to these outcomes.
+**Test.** Rank each player's enemies at draft, 15:00 and 25:00 in ongoing
+matches. Skip two ambiguous selections in one match with the same hero on
+both teams. Count every enemy-credited death in the next five minutes,
+including repeats. First and first three are shares of those kills. Random
+order averages 16.67% and 50%. For each time window, compute each hero's
+mean kills per eligible validation match. Divide the first enemy's mean by
+the sum for all six enemies and average that expected share over deaths.
+Lift is first-place share minus this baseline in percentage points. Agreement
+counts complete teams where all six players saw the same first enemy.
+
+| Time | Matches | Enemy kills | Version | First | First three | Expected | Lift | Agreement |
+|---|---:|---:|---|---:|---:|---:|---:|---:|
+| Draft | 11,651 | 75,330 | Original | 15.69% | 49.27% | 15.62% | +0.07 | 70.08% |
+| Draft | 11,651 | 75,330 | Revised | 16.87% | 50.47% | 16.44% | +0.43 | 0.013% |
+| 15:00 | 11,566 | 130,626 | Original | 22.05% | 57.00% | 16.54% | +5.51 | 82.74% |
+| 15:00 | 11,566 | 130,626 | Revised | 24.37% | 60.23% | 17.28% | +7.09 | 80.60% |
+| 25:00 | 11,032 | 118,458 | Original | 23.40% | 58.20% | 17.94% | +5.47 | 83.58% |
+| 25:00 | 11,032 | 118,458 | Revised | 25.13% | 61.05% | 17.72% | +7.41 | 80.81% |
+
+The following percentages show the original and revised reason mix.
+
+| Time | Ranks | Matchup | Economy | Items | Resources | None |
+|---|---|---:|---:|---:|---:|---:|
+| Draft | First | 79.4 → 55.2 | 0 → 0 | 0 → 0 | 0 → 0 | 20.6 → 44.8 |
+| Draft | First three | 63.7 → 27.9 | 0 → 0 | 0 → 0 | 0 → 0 | 36.3 → 72.1 |
+| 15:00 | First | 46.0 → 0.7 | 42.1 → 75.2 | 8.5 → 22.4 | 0 → 1.1 | 3.3 → 0.6 |
+| 15:00 | First three | 45.5 → 5.3 | 31.3 → 50.1 | 10.8 → 21.8 | 0 → 4.7 | 12.4 → 18.1 |
+| 25:00 | First | 48.2 → 0.8 | 43.9 → 83.6 | 4.2 → 13.2 | 0 → 1.7 | 3.8 → 0.7 |
+| 25:00 | First three | 47.0 → 6.0 | 32.6 → 53.4 | 6.1 → 13.3 | 0 → 6.6 | 14.3 → 20.7 |
+
+Every first-place enemy with at least one point from the two live terms
+together now has a reason. At 15:00 and 25:00, respectively, 247 and 339
+first-place scores still reached one point without a reason because both
+the matchup and the combined live terms fell below their own thresholds.
+
+At draft, identical first picks fell from 16,329 to 3 of 23,300 teams.
+The share with no clear first-place edge still varies with the selected
+hero's overall win rate. Above 52% it fell from 63.5% to 15.0%. Below
+48% it rose from 0.1% to 58.6%.
+
+After the early game the list mostly reflects who's ahead. The original
+matchup term's standard deviation was 4.85 points at 15:00, compared with
+2.66 for net worth and 1.82 for items. The revised term's was 0.50.
+With live terms alone, first-place shares were 24.41% and 25.10%, within
+0.04 percentage points of the revised scores. The matchup adjustment
+personalizes the draft list but shows little additional benefit for live
+kill credit. The check spans two UTC dates, conditions on a death and misses
+assists, positioning, shared lanes and pressure that forces retreats.
 
 ## Dual-mode live companion
 
