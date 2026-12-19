@@ -8,6 +8,7 @@ Managed by `.github/workflows/bible-post-merge.yml` via `scripts/sync_bible.py -
 Do not edit between the markers.
 
 <!-- PR-LOG:START -->
+- #19: [M2-7: Detect power spikes for the top threat and every counter](https://github.com/cadenbrannan2004-pixel/Soul-Ledger/pull/19), merged 2026-12-19
 - #18: [M2-6: Rank “Who Counters You” threats from hero matchups and live resources](https://github.com/cadenbrannan2004-pixel/Soul-Ledger/pull/18), merged 2026-12-18
 - #16: [Document the optional toolkit](https://github.com/cadenbrannan2004-pixel/Soul-Ledger/pull/16), merged 2026-12-18
 - #17: [M2-5: Explain win predictions with grouped model contributions](https://github.com/cadenbrannan2004-pixel/Soul-Ledger/pull/17), merged 2026-12-18
