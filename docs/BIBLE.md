@@ -147,17 +147,18 @@ hand. CI fails if it is stale.
 | `src/soulledger/config.py` | 16 | implemented |
 | `src/soulledger/dataset.py` | 212 | implemented |
 | `src/soulledger/explain.py` | 184 | implemented |
-| `src/soulledger/features.py` | 193 | implemented |
+| `src/soulledger/features.py` | 202 | implemented |
 | `src/soulledger/ingest.py` | 174 | implemented |
 | `src/soulledger/recommender.py` | 0 | stub |
 | `src/soulledger/service/__init__.py` | 0 | stub |
 | `src/soulledger/service/app.py` | 0 | stub |
 | `src/soulledger/service/live.py` | 0 | stub |
-| `src/soulledger/threats.py` | 142 | implemented |
+| `src/soulledger/spikes.py` | 149 | implemented |
+| `src/soulledger/threats.py` | 147 | implemented |
 | `src/soulledger/timeline.py` | 179 | implemented |
 | `src/soulledger/train_win_model.py` | 253 | implemented |
 
-17 modules: 12 implemented, 5 stub. Lines are non-empty lines.
+18 modules: 13 implemented, 5 stub. Lines are non-empty lines.
 
 ### Test inventory (`tests/`)
 
@@ -174,12 +175,13 @@ hand. CI fails if it is stale.
 | `tests/test_ingest.py` | 10 |
 | `tests/test_probe_live_api.py` | 13 |
 | `tests/test_snapshot_assets.py` | 1 |
+| `tests/test_spikes.py` | 17 |
 | `tests/test_sync_bible.py` | 24 |
-| `tests/test_threats.py` | 10 |
+| `tests/test_threats.py` | 12 |
 | `tests/test_timeline.py` | 14 |
 | `tests/test_train_win_model.py` | 6 |
 
-167 tests in 15 files.
+186 tests in 16 files.
 
 ### Milestone progress (`docs/MILESTONES.md`)
 
@@ -187,13 +189,13 @@ hand. CI fails if it is stale.
 | --- | ---: | --- |
 | Milestone 0: Project Foundation & Living Bible | 7/7 | complete |
 | Milestone 1: Data Layer, Game Assets & Deadlock API Clients | 7/7 | complete |
-| Milestone 2: Win Probability, Threat & Explainability Engine | 7/8 | in progress |
+| Milestone 2: Win Probability, Threat & Explainability Engine | 8/8 | complete |
 | Milestone 3: Counter-Item & Community Build Recommender | 0/4 | planned |
 | Milestone 4: Section 1 MVP — Live In-Game Companion Web App | 1/12 | in progress |
 | Milestone 5: Section 2 — Post-Match Companion | 0/6 | planned |
 | Milestone 6: Section 3 — Build Playground & Desktop Packaging | 0/5 | planned |
 
-22/49 cards complete across 7 milestones.
+23/49 cards complete across 7 milestones.
 
 ### Architecture decisions (`docs/DECISIONS.md`)
 
@@ -208,6 +210,8 @@ hand. CI fails if it is stale.
 | ADR-007 | LightGBM for snapshot win probability | Accepted |
 | ADR-008 | One live win model from draft onward | Accepted |
 | ADR-009 | Whole-match counters for threat ranking | Accepted |
+| ADR-010 | One current threat list with persistent counter tags | Accepted |
+| ADR-011 | Power spikes for the top threat and every counter | Accepted |
 
-9 ADRs recorded.
+11 ADRs recorded.
 <!-- AUTO-SYNC:END -->

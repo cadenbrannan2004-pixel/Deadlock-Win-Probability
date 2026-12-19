@@ -26,6 +26,7 @@ class Threat:
     matchup_points: float
     economy_points: float
     item_points: float
+    counters_you: bool
     matchup_rate: float | None
     expected_rate: float | None
     matches: int
@@ -36,8 +37,11 @@ class Threat:
 
 
 def _expected(priors: Priors, enemy: int, selected: int) -> float | None:
-    enemy_rate = priors.hero_win_rates.get(enemy)
-    selected_rate = priors.hero_win_rates.get(selected)
+    enemy_rate = priors.other_win_rates.get((enemy, selected))
+    selected_rate = priors.other_win_rates.get((selected, enemy))
+    # In an asymmetric response, the absent reverse pair is already excluded.
+    if (selected, enemy) not in priors.counters:
+        selected_rate = priors.hero_win_rates.get(selected)
     if enemy_rate is None or selected_rate is None:
         return None
     return min(1.0, max(0.0, 0.5 + enemy_rate - selected_rate))
@@ -112,8 +116,8 @@ def rank_threats(state: MatchState, hero_id: int, priors: Priors) -> list[Threat
         ):
             kind = "matchup"
             reason = (
-                f"Does better against your hero than expected ({rates[i]:.1%} wins, "
-                f"an estimated {10 * matchup_edge:.0f} extra wins per 1,000 games)."
+                f"Wins about {10 * matchup_edge:.0f} more games per 1,000 against "
+                "your hero than usual for these two heroes."
             )
         elif combined:
             kind = "resources"
@@ -145,6 +149,7 @@ def rank_threats(state: MatchState, hero_id: int, priors: Priors) -> list[Threat
                 matchup_points=matchup[i],
                 economy_points=economy[i],
                 item_points=inventory[i],
+                counters_you=matchup[i] >= MIN_MATCHUP_POINTS,
                 matchup_rate=rates[i],
                 expected_rate=expected[i],
                 matches=counts[i],

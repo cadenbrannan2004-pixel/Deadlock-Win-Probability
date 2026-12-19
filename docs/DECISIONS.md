@@ -341,7 +341,9 @@ The owner chose whole-match results for M2-6. Use `hero_counter_stats` with
 against the selected hero in the same pre-match window as the win model.
 
 Estimate each hero's overall win rate by dividing its total wins by its
-total games across opponents in that response. Compare the enemy's observed
+total games against other opponents in that response. Exclude the focal
+pair from both records so neither baseline includes results against a
+hero the other cannot face (itself). Compare the enemy's observed
 rate against the selected hero with the rate expected from both records,
 `0.5 + enemy overall rate − selected hero overall rate`. Shrink the difference
 toward zero for small samples. Use one ranking point per percentage point
@@ -354,3 +356,50 @@ API call. Whole-match edges are small, typically around half a percentage
 point. They describe associations with team wins and cannot isolate lane
 performance. After the early game the ranking mostly reflects who is ahead
 in souls and items. See the [replay check](ARCHITECTURE.md#replay-check).
+
+## ADR-010: One current threat list with persistent counter tags
+
+**Status:** Accepted
+**Date:** 2026-12-18
+
+### Context
+
+The most dangerous enemy now can differ from the one who has a historical
+edge against the selected hero. The strongest reason changes with resources.
+
+### Decision
+
+The owner chose one list ordered by current danger. Show “Counters you”
+on every enemy whose adjusted whole-match edge reaches 0.5 points after
+shrinkage. Use the same pre-match history from hero select to game end.
+
+### Consequences
+
+M4-9 reads `Threat.counters_you` independently of rank and reason. An
+enemy keeps the tag when falling behind, and a rich enemy can lead the
+list without the tag.
+
+## ADR-011: Power spikes for the top threat and every counter
+
+**Status:** Accepted
+**Date:** 2026-12-18
+
+### Context
+
+An enemy with a persistent matchup edge (ADR-010) can complete a major
+item or pull ahead in souls while another enemy ranks first. A first-place
+filter would hide those changes from the selected player.
+
+### Decision
+
+The owner chose the current first-ranked threat plus every enemy tagged
+“Counters you” for both item and soul alerts. Keep a four-minute item
+cooldown per enemy. Record `is_top_threat` and `counters_you` at the time
+of each alert. Both flags can be true.
+
+### Consequences
+
+M4-9 can explain why an enemy triggered an alert even if the ranking has
+since changed. Send at most one alert per enemy and kind in a state, in
+threat rank order with items before souls. A change of rank never resets
+the cooldown or replays a past event.

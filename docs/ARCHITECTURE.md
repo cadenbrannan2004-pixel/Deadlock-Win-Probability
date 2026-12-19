@@ -19,7 +19,7 @@ Module names are relative to the `soulledger` package (`src/soulledger/`).
                  features (live-safe snapshots at time t) ◀───────────────────────┤
                     │                    │                                        │
                     ▼                    ▼                                        │
-       train_win_model           explain (SHAP), threats                          │
+       train_win_model           explain (SHAP), threats → spikes                 │
           └──▶ models/                   │                                        │
                     └──────────┬─────────┘                                        │
                                ▼                                                  │
@@ -715,7 +715,9 @@ The score sums three terms. Only the matchup term applies at draft.
   days ([ADR-009](DECISIONS.md#adr-009-whole-match-counters-for-threat-ranking)).
   Look up `(enemy_hero_id, selected_hero_id)` because the first hero earns
   the wins. For each hero, divide total wins by total games across its
-  opponents in the same response. The expected enemy win rate is
+  other opponents in the same response. Exclude the focal pair from both
+  records. If either lacks other games, omit the matchup term. The expected
+  enemy win rate is
   `0.5 + enemy overall rate − selected hero overall rate`, bounded to [0, 1].
   The score is `100 × (observed − expected) × n / (n + 2000)`. The extra
   2,000 games at the expected rate shrink small samples toward zero edge.
@@ -735,7 +737,11 @@ for all six, and an unknown item ID disables items for all six. Each signal
 can still be used independently. Reject future samples and prior windows
 that reach match start. The ranker needs no neutral kills.
 
-M4-9 gets the observed `matchup_rate`, `expected_rate` and `matches`.
+M4-9 gets the observed `matchup_rate`, `expected_rate` and `matches`. Its
+single list ranks current danger. Keep the “Counters you” tag wherever
+`counters_you` is true (a shrunk edge of at least 0.5 points), independent
+of rank, live resources or the displayed reason. Use the same pre-match
+priors throughout the game (ADR-010).
 The reason gives the largest qualifying positive contribution. A matchup
 must beat at least one other matchup and reach 0.5 points after shrinkage.
 Express its estimated edge as extra wins per 1,000 games. A live term needs
@@ -745,23 +751,28 @@ its threshold, say so even if several small signals add up to a positive score.
 
 #### Replay check
 
-The original matchup score compared the enemy's win rate to 50%. In the
-Dec 18 priors, accounting for both heroes' overall rates removed 97.6% of
-the variation across enemies with the selected hero held fixed. The
-remaining differences had a standard deviation of 0.50 percentage points
-and a maximum absolute value of 1.89 points across 1,892 pairs.
+The raw pair rate largely reflected overall hero strength. PR #18 adjusted
+for both heroes' records, but a hero never faces itself. Strong heroes
+therefore faced a slightly weaker pool of opponents, exaggerating the
+apparent counters against them. Weak heroes had the opposite bias.
+Leaving the focal pair out of both records gives the heroes a common set
+of possible opponents. Their opponent frequencies can still differ.
 
-**Validation.** We pooled deaths in the 11,651 M2-8 validation matches in the
-five minutes after 15:00 and 25:00. The share credited to the first enemy
-was 25.25%, 25.20%, 25.16% and 25.10% at scales of 100, 150, 200 and 250
-respectively (25.21% with live terms alone). We chose 100, also best for the
-first three combined. Differences were small. For each validation prior
-window, median pair sampling error `sqrt(r × (1 − r) / n)` was about 0.15
-percentage points. We rounded three times that up to the next tenth for
-a display threshold of 0.5 points. This heuristic does not establish
-statistical significance. The earlier review had explored two scales on
-test. We fixed both choices from validation before the revised ranker's
-single test run.
+On the Dec 18 window, the mean absolute shift from zero across heroes
+(average edge against each hero, then average absolute values) fell from
+0.079 to 0.040 percentage points. Across 1,892 pairs the corrected edges
+had standard deviation 0.50 points and maximum absolute value 1.88.
+Matchups still varied more against heroes above 52% overall wins than
+against those below 48% (mean within-hero standard deviations 0.58 vs 0.46).
+
+**Validation.** Keep PR #18's 100× scale and 0.5-point threshold. In both
+validation prior windows the median sampling error `sqrt(r × (1 − r) / n)`
+was about 0.15 percentage points. Three times that rounded up to a tenth
+remains 0.5 points, a display heuristic. On 11,651 validation drafts,
+the share without a clear top counter went from 58.1% to 46.2% for heroes
+under 48% and from 15.8% to 22.6% above 52%. The first enemy's kill share
+slipped from 16.94% to 16.84%. The correction reduces the baseline bias
+without demonstrating higher kill prediction accuracy.
 
 **Test.** Rank each player's enemies at draft, 15:00 and 25:00 in ongoing
 matches. Skip two ambiguous selections in one match with the same hero on
@@ -775,42 +786,151 @@ counts complete teams where all six players saw the same first enemy.
 
 | Time | Matches | Enemy kills | Version | First | First three | Expected | Lift | Agreement |
 |---|---:|---:|---|---:|---:|---:|---:|---:|
-| Draft | 11,651 | 75,330 | Original | 15.69% | 49.27% | 15.62% | +0.07 | 70.08% |
-| Draft | 11,651 | 75,330 | Revised | 16.87% | 50.47% | 16.44% | +0.43 | 0.013% |
-| 15:00 | 11,566 | 130,626 | Original | 22.05% | 57.00% | 16.54% | +5.51 | 82.74% |
-| 15:00 | 11,566 | 130,626 | Revised | 24.37% | 60.23% | 17.28% | +7.09 | 80.60% |
-| 25:00 | 11,032 | 118,458 | Original | 23.40% | 58.20% | 17.94% | +5.47 | 83.58% |
-| 25:00 | 11,032 | 118,458 | Revised | 25.13% | 61.05% | 17.72% | +7.41 | 80.81% |
+| Draft | 11,651 | 75,330 | PR #18 | 16.87% | 50.47% | 16.44% | +0.43 | 0.013% |
+| Draft | 11,651 | 75,330 | Corrected | 16.75% | 50.35% | 16.32% | +0.42 | 0.004% |
+| 15:00 | 11,566 | 130,626 | PR #18 | 24.37% | 60.23% | 17.28% | +7.09 | 80.60% |
+| 15:00 | 11,566 | 130,626 | Corrected | 24.37% | 60.15% | 17.27% | +7.11 | 79.75% |
+| 25:00 | 11,032 | 118,458 | PR #18 | 25.13% | 61.05% | 17.72% | +7.41 | 80.81% |
+| 25:00 | 11,032 | 118,458 | Corrected | 25.15% | 61.02% | 17.74% | +7.41 | 79.99% |
 
-The following percentages show the original and revised reason mix.
+The table compares reason percentages before and after excluding the pair.
 
 | Time | Ranks | Matchup | Economy | Items | Resources | None |
 |---|---|---:|---:|---:|---:|---:|
-| Draft | First | 79.4 → 55.2 | 0 → 0 | 0 → 0 | 0 → 0 | 20.6 → 44.8 |
-| Draft | First three | 63.7 → 27.9 | 0 → 0 | 0 → 0 | 0 → 0 | 36.3 → 72.1 |
-| 15:00 | First | 46.0 → 0.7 | 42.1 → 75.2 | 8.5 → 22.4 | 0 → 1.1 | 3.3 → 0.6 |
-| 15:00 | First three | 45.5 → 5.3 | 31.3 → 50.1 | 10.8 → 21.8 | 0 → 4.7 | 12.4 → 18.1 |
-| 25:00 | First | 48.2 → 0.8 | 43.9 → 83.6 | 4.2 → 13.2 | 0 → 1.7 | 3.8 → 0.7 |
-| 25:00 | First three | 47.0 → 6.0 | 32.6 → 53.4 | 6.1 → 13.3 | 0 → 6.6 | 14.3 → 20.7 |
+| Draft | First | 55.2 → 60.1 | 0 | 0 | 0 | 44.8 → 39.9 |
+| Draft | First three | 27.9 → 28.2 | 0 | 0 | 0 | 72.1 → 71.8 |
+| 15:00 | First | 0.7 → 0.7 | 75.2 → 75.2 | 22.4 → 22.4 | 1.1 → 1.1 | 0.6 → 0.6 |
+| 15:00 | First three | 5.3 → 5.4 | 50.1 → 50.1 | 21.8 → 21.8 | 4.7 → 4.7 | 18.1 → 18.0 |
+| 25:00 | First | 0.8 → 0.9 | 83.6 → 83.6 | 13.2 → 13.2 | 1.7 → 1.7 | 0.7 → 0.6 |
+| 25:00 | First three | 6.0 → 6.1 | 53.4 → 53.4 | 13.3 → 13.3 | 6.6 → 6.6 | 20.7 → 20.7 |
 
-Every first-place enemy with at least one point from the two live terms
-together now has a reason. At 15:00 and 25:00, respectively, 247 and 339
-first-place scores still reached one point without a reason because both
-the matchup and the combined live terms fell below their own thresholds.
+Using each match's own pre-match window, the first draft pick changed
+for 15.6% of players. The share with no clear first-place counter fell
+from 58.6% to 46.3% below 48% overall wins and rose from 15.0% to 21.8%
+above 52%. These are repeat measurements on the same two test dates.
 
-At draft, identical first picks fell from 16,329 to 3 of 23,300 teams.
-The share with no clear first-place edge still varies with the selected
-hero's overall win rate. Above 52% it fell from 63.5% to 15.0%. Below
-48% it rose from 0.1% to 58.6%.
+After the early game the list mostly reflects who's ahead. With live
+terms alone, first-place shares were 24.41% and 25.10%. The check
+conditions on a death and misses assists, positioning, shared lanes
+and pressure that forces retreats.
 
-After the early game the list mostly reflects who's ahead. The original
-matchup term's standard deviation was 4.85 points at 15:00, compared with
-2.66 for net worth and 1.82 for items. The revised term's was 0.50.
-With live terms alone, first-place shares were 24.41% and 25.10%, within
-0.04 percentage points of the revised scores. The matchup adjustment
-personalizes the draft list but shows little additional benefit for live
-kill credit. The check spans two UTC dates, conditions on a death and misses
-assists, positioning, shared lanes and pressure that forces retreats.
+### Enemy power spikes (M2-7)
+
+Create one `spikes.SpikeDetector(hero_id, priors, assets.heroes)` per
+match and selected hero. Pass successive `MatchState` objects to
+`update(state)`. Each returned `Spike` carries the enemy hero ID and slot,
+observation time in game seconds, kind, text, and either the completed
+item IDs or the exact soul lead. Both kinds of alert apply to the current
+first enemy from `threats.rank_threats` and anyone with the persistent
+“Counters you” tag ([ADR-011](DECISIONS.md#adr-011-power-spikes-for-the-top-threat-and-every-counter)).
+The flags `is_top_threat` and `counters_you` capture the reasons at that
+instant. If both apply, the detector still emits only one alert per kind.
+Alerts follow threat rank, with items before souls for each enemy. The
+detector observes all six enemies so a move into first place cannot replay
+an old event.
+
+- **Item.** Watch for the first appearance of each shopable tier 4 item ID
+  per enemy. The current catalog prices these at 6,400 souls. Ignore sales,
+  rebuys, unknown IDs, non-shop items and tier 5 price placeholders. An
+  upgrade counts even if it consumes a component. Group simultaneous
+  completions into one alert. After an item alert, suppress further item
+  alerts for that enemy for 240 seconds. Suppressed events never queue.
+- **Souls.** Measure the enemy's lead over the median net worth of the six
+  enemies. Alert at the larger of 3,200 souls and 25% of that median. Store
+  half the threshold at the crossing. To re-arm, the lead must fall to or
+  below both that stored value and half the current threshold. A rising
+  threshold alone can never re-arm an unchanged lead. The message rounds to
+  the nearest hundred. `soul_lead` keeps the exact difference, including a
+  half soul when the two middle values average to a fraction. Both kinds
+  of alert can fire together.
+
+Feed complete inventories in chronological order. On join or reconnect,
+establish a baseline without sending historical alerts. Call `reset()`
+on a known disconnect. A gap over 15 game seconds automatically does this
+in live mode. Seen items, cooldowns and already announced leads survive.
+Missing enemy stat samples or sample times more than three seconds apart
+require a fresh baseline for souls only. For a continuous sparse replay,
+use `max_gap_s=None`. The alert time is when the change became observable.
+A purchase sold between observations can go unseen.
+
+#### Validation replay
+
+All cutoffs are hand-chosen. We used only M2-8 validation matches. Take the
+first 1,500 by DuckDB `hash(match_id)`, sort by match ID and cycle through
+the 12 players in slot order, one player per match. We chose the cutoffs
+on the first 500 before extending eligibility to counters. Alerting for every new major item among the first two threats averaged
+8.14 item alerts per player per match. Restricting this to first place
+gave 4.61. Cooldowns of 120, 240 and 360 seconds gave 4.12, 3.39 and
+2.90 respectively. We retained the four-minute cooldown per enemy
+when adding tagged counters.
+
+A fixed 6,400-soul lead missed most early advantages. With a 3,200-soul
+floor, thresholds of 20%, 25% and 30% gave 0.82, 0.67 and 0.52 soul alerts
+per match on those 500 matches. We chose 25% to stay closest to the old
+volume (0.64) while recognizing earlier leads.
+
+On the other 1,000 matches we checked every three seconds from draft to
+just before match end (741,668 states). A second pass with only draft,
+enemy tier 4 purchases and stat sample times rounded up to the same ticks
+(25,905 states) produced identical alerts in all 1,000 matches.
+
+With the top threat and all counters eligible, the new rule moved the
+median soul alert ten minutes earlier while adding 0.054 alerts per match.
+
+| Soul rule | Alerts | Before 20:00 | Median time |
+|---|---:|---:|---:|
+| Fixed 6,400 | 664 | 37 (5.6%) | 30:00 |
+| 25% with floor and capped reset | 718 | 327 (45.5%) | 20:00 |
+
+| Kind | Alerts | Per player per match | Before 10:00 | 10:00–24:59 | From 25:00 | Median time |
+|---|---:|---:|---:|---:|---:|---:|
+| Item | 4,499 | 4.50 | 7 | 1,448 | 3,044 | 28:33 |
+| Souls | 718 | 0.72 | 25 | 473 | 220 | 20:00 |
+| Both kinds combined | 5,217 | 5.22 | 32 | 1,921 | 3,264 | 27:33 |
+
+The median was five alerts per match, the 90th percentile nine and the
+maximum nineteen. There were 26 matches with none and 56 with more than
+ten. Among matches with alerts, the median first alert was about 17:32.
+Recorded net worth updates only every three to five minutes, so actual
+broadcast timing and counts may differ.
+
+Of the 5,217 alerts, 3,298 came from the first threat without a tag,
+1,249 from a lower-ranked counter and 670 from a first-ranked counter.
+Sixteen states triggered alerts for two different enemies. Alerts covered
+4,104 of 11,227 first-time tier 4 completions among the top three enemies
+(36.6%, up from 30.1% with only first place eligible). The rest were
+outside the alert rule or on cooldown. Multiple items can share an alert.
+
+**How dangerous was the flagged enemy?** For alerts with a full three
+minutes on both sides, count whether that enemy killed the selected player
+at least once in each interval. For comparison, average that same yes/no
+outcome over the other five enemies in the same match after the alert.
+
+| Alert | Cases | Flagged enemy before | Flagged enemy after | Other enemy after, average |
+|---|---:|---:|---:|---:|
+| Item | 3,879 | 14.26% | 11.52% | 8.60% |
+| Souls | 681 | 23.49% | 14.83% | 8.34% |
+
+**Does the alert add information beyond rank and wealth?** Compare the next
+three minutes with unflagged enemies at the same threat rank in other
+matches. Match on the nearest 30-second checkpoint and within 1,000 souls
+of net worth. Require three minutes remaining for both groups and exclude
+controls flagged in the preceding three minutes. Average the controls for
+each alert, then weight each matched alert equally.
+
+| Alerts | Matched / eligible | Flagged | Controls |
+|---|---:|---:|---:|
+| Item | 3,780 / 3,879 | 11.46% | 11.42% |
+| Souls | 675 / 681 | 14.96% | 14.76% |
+| All | 4,455 / 4,560 | 11.99% | 11.92% |
+
+The flagged enemy killed the player more often than a typical opponent
+in that match, but about as often as similarly rich enemies at the same
+rank. Kill rates were lower after alerts than before them. Treat alerts
+as news about a dangerous enemy's equipment or wealth. These results give
+little support for predicting a jump in short-term kill risk. The comparison
+can reuse controls, omits assists and does not account for hero roles or
+proximity. No API or UI integration is included in M2-7.
 
 ## Dual-mode live companion
 
@@ -843,7 +963,8 @@ the last known state.
 | `baseline.py` | Implemented (M2-3) | Draft-only logistic regression baseline at `t = 0`, its metrics and a JSON model loader. |
 | `train_win_model.py` | Implemented (M2-4, M2-8) | Fits, calibrates, evaluates and loads the LightGBM win model. |
 | `explain.py` | Implemented (M2-5) | Grouped TreeSHAP factors for either team. |
-| `threats.py` | Implemented (M2-6) | Six enemies ranked for one hero, with score components and reasons. |
+| `threats.py` | Implemented (M2-6) | Six enemies ranked for one hero, with score components, counter tags and reasons. |
+| `spikes.py` | Implemented (M2-7) | Item completions and soul lead crossings for the top threat and tagged counters. |
 | `recommender.py` | Stub (M3) | Counter-item recommender (`+Win%` per candidate item, reason tags) and community build ranker. |
 | `service/app.py` | Stub (M4) | FastAPI app: matchup, prediction, threats, items, builds, and post-match endpoints. |
 | `service/live.py` | Stub (M4) | Live adapter: polls active matches, reads the SSE stream, keeps the match state current. |
