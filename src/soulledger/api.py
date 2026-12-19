@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+import logging
 import math
 import os
 import tempfile
@@ -21,6 +22,7 @@ from soulledger import config
 DEFAULT_TTL_S = 3600.0
 RETRY_STATUSES = {429, 500, 502, 503, 504}
 _MISS = object()
+logger = logging.getLogger(__name__)
 
 
 class DeadlockAPIError(Exception):
@@ -131,13 +133,13 @@ class DeadlockAPIClient:
         key = f"GET {self.base_url}{request_id}".encode()
         return self.cache_dir / f"{hashlib.sha256(key).hexdigest()}.json"
 
-    def _read_cache(self, path: Path, ttl_s: float | None) -> Any:
+    def _read_cache(self, path: Path, ttl_s: float | None) -> tuple[Any, bool]:
         try:
             entry = json.loads(path.read_text(encoding="utf-8"))
             fresh = ttl_s is None or self._clock() - entry["cached_at"] < ttl_s
-            return entry["data"] if fresh else _MISS
-        except (OSError, ValueError, KeyError, TypeError):
-            return _MISS  # missing or corrupt: refetch
+            return entry["data"], fresh
+        except (OSError, ValueError, KeyError, TypeError, RecursionError):
+            return _MISS, False  # missing or corrupt: refetch
 
     def _write_cache(
         self, path: Path, request_id: str, response: httpx.Response, data: Any
@@ -219,29 +221,59 @@ class DeadlockAPIClient:
         params: dict[str, Any] | None = None,
         ttl_s: float | None = DEFAULT_TTL_S,
         use_cache: bool = True,
+        parse: Callable[[Any], Any] = lambda data: data,
+        force_refresh: bool = False,
+        stale_if_error: bool = False,
     ) -> Any:
         """GET a JSON endpoint.
 
         ttl_s=None never expires; ttl_s <= 0 or use_cache=False skips the cache.
+        parse runs on cache hits and before writes. Raise ValueError for invalid data.
+        force_refresh bypasses freshness. stale_if_error allows a validated fallback.
         """
         path, query = split_request(path, params)
         request_id = self._request_id(path, query)
         cache_path = self._cache_path(request_id)
         cached = use_cache and (ttl_s is None or ttl_s > 0)
-        if cached and (data := self._read_cache(cache_path, ttl_s)) is not _MISS:
-            return data
-        response = self._get(path, query)
+        previous = _MISS
+        if cached:
+            previous, fresh = self._read_cache(cache_path, ttl_s)
+            if fresh and not force_refresh:
+                try:
+                    return parse(previous)
+                except ValueError as exc:
+                    logger.warning("Ignoring invalid cache for %s: %s", path, exc)
+                    previous = _MISS
+
         try:
-            data = response.json()
-        except ValueError as exc:
+            response, data = self._fetch_json(path, query)
+            result = parse(data)
+            if cached:
+                self._write_cache(cache_path, request_id, response, data)
+            return result
+        except (DeadlockAPIError, OSError, ValueError) as exc:
+            if not stale_if_error or previous is _MISS:
+                raise
+            fallback = parse(previous)
+            logger.warning("Refresh failed for %s, using cached data: %s", path, exc)
+            return fallback
+
+    def _fetch_json(
+        self, path: str, query: list[tuple[str, str]]
+    ) -> tuple[httpx.Response, Any]:
+        try:
+            response = self._get(path, query)
+        except httpx.RequestError as exc:
+            # Non-transport failures such as malformed content encoding.
+            raise DeadlockAPIError(f"GET {path} failed: {exc}") from exc
+        try:
+            return response, response.json()
+        except (ValueError, RecursionError) as exc:
             raise DeadlockAPIError(
                 f"GET {response.request.url} did not return JSON",
                 status_code=response.status_code,
                 url=str(response.request.url),
             ) from exc
-        if cached:
-            self._write_cache(cache_path, request_id, response, data)
-        return data
 
     @contextmanager
     def stream(

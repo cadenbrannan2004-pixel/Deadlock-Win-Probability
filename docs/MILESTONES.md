@@ -165,7 +165,8 @@ every game phase, and every prediction comes with its top factors and a threat r
     item or pulls ahead in souls.
   - Done when: tests fire on a fixture timeline at the right times and not otherwise.
   - Notes: See [alert rules and validation](ARCHITECTURE.md#enemy-power-spikes-m2-7).
-    Use one `SpikeDetector` per player and match. Reset the baseline on reconnect.
+    Keep one `SpikeDetector` per match and selected hero across reconnects.
+    Skip replayed states. Gaps over 15 game seconds reset the baseline automatically.
 - [x] **M2-8** `ml`: Retrain the win model on live-available inputs and several days of matches
   - Goal: remove neutral kills and use a deterministic sample of whole matches across seven days.
   - Done when: the retrain beats the previous model with neutral kills missing on
@@ -210,12 +211,13 @@ Exit criteria: in a real game, Instant Matchup Mode works from hero select, and 
 live API can follow, Live Broadcast Mode shows the scoreboard, win probability, threats, items and
 builds, with the delay labeled.
 
-- [ ] **M4-1** `api`: FastAPI service skeleton
+- [x] **M4-1** `api`: FastAPI service skeleton
   - Goal: `soulledger.service.app` with health, heroes and items endpoints, a run command, and
     response models.
   - Done when: endpoint tests pass with FastAPI's test client.
-  - Notes: Optional toolkit: `openapi-typescript` + `openapi-fetch` can generate `web/` types from
-    FastAPI's `/openapi.json`.
+  - Notes: [Run the local API](../README.md#run-the-local-api) to get `/health`,
+    `/heroes`, `/items` and the `/openapi.json` schema for M4-6. The web app can
+    use `openapi-typescript` to generate types for `openapi-fetch`.
 - [ ] **M4-2** `api`: Matchup endpoints for 0:00 Instant Matchup Mode
   - Goal: given 12 heroes and your hero, return win probability, factors, threats, the
     counter-item plan and the ranked builds.
@@ -223,6 +225,8 @@ builds, with the delay labeled.
   - Notes: decide how to ship the trained model. Git ignores `models/`, so a fresh
     clone has no model file. Load the win model once and pass it to
     `explain.top_factors`. The default reloads it from disk on every call.
+    Return the prediction, its factors and the threats together. Test that all
+    three come back in the same response for the fixture roster.
 - [ ] **M4-3** `api`: Live adapter for active matches and the SSE stream
   - Goal: `soulledger.service.live` follows one match, keeps its match state current, reports the
     data's delay, and falls back to Instant Matchup Mode if the match is lost.
@@ -238,11 +242,20 @@ builds, with the delay labeled.
     can be minutes old. Check objective recovery on late joins, including Mid Boss
     team credit. Verify that live `m_iLastHits` matches replay `stats.creep_kills`
     and confirm how `m_iTeamNum` maps to Team0 and Team1.
+    Wait for all 12 inventories before the first state so the spike detector
+    won't announce existing items as new. A new stream replays about 27 seconds.
+    Skip states at or before the last processed time. `SpikeDetector` rejects
+    older states even after `reset()`. Keep the detector running across same-match
+    disconnects. Resetting it would silence purchases during a short drop.
+    Gaps over 15 game seconds already trigger a new baseline.
 - [ ] **M4-4** `api`: Live state endpoint
   - Goal: push the live match state, win probability, threats, alerts and items to the browser
     (SSE or WebSocket).
   - Done when: an endpoint test streams a recorded match.
-  - Notes: Optional toolkit: `sse-starlette` for FastAPI `EventSourceResponse`.
+  - Notes: Use one detector per match and selected hero. Each update returns
+    new alerts only, so keep the alert history for that match and hero and
+    resend it on browser refresh or late join. Test a browser reconnect.
+    Optional toolkit: `sse-starlette` for FastAPI `EventSourceResponse`.
 - [x] **M4-5** `ui`: React and TypeScript web app scaffold
   - Goal: a React and TypeScript app in `web/` built with Vite, with lint and
     tests wired into `make check` and CI.
@@ -298,7 +311,8 @@ builds, with the delay labeled.
     both modes.
   - Done when: the run and the test steps are in the README, with screenshots in the PR.
   - Notes: in the manual test, compare the stream's game clock with the in-game clock to pin
-    down the spectator delay (ADR-004).
+    down the spectator delay (ADR-004). Check when spike alerts arrive and how
+    many fire during a real live game.
 
 ## Milestone 5: Section 2 — Post-Match Companion
 
@@ -318,6 +332,8 @@ points, WPA per player, and a build and CS review.
   - Done when: tests on a fixture match find the expected turning points.
   - Notes: revisit the sample size and memory budget at the next retrain.
     The [M2-8 validation curve](ARCHITECTURE.md#multi-day-retrain-m2-8) was still improving.
+    Recheck draft-only log loss at that retrain. The win model scored 0.6636
+    at draft against 0.6613 for the baseline (lower is better).
 - [ ] **M5-3** `ml`: Win Probability Added per player
   - Goal: attribute win probability changes to players from their kills, deaths, objectives
     and farm.

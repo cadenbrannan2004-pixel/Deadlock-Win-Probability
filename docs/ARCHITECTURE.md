@@ -81,8 +81,12 @@ events and stat samples observable by the prediction time (ADR-003).
 ### Deadlock REST and Live API (`https://api.deadlock-api.com`)
 
 Use `assets.load_assets(client)` with a `DeadlockAPIClient`. The first load fetches any
-missing responses. Subsequent loads use the disk cache indefinitely, including offline.
+missing responses. By default, subsequent loads reuse valid cached data indefinitely.
 Pass a positive `ttl_s` when online to refresh entries older than that many seconds.
+The loader supplies a parser to `get_json` for each asset table. It checks the
+response shape and field types on cache hits and before each atomic cache write.
+An invalid cache entry triggers a fetch even if it's fresh. Other JSON callers
+still receive raw data by default.
 Each table supports integer lookup (`assets.heroes.by_id[1]`) and case-insensitive
 display names (`assets.items.by_name("silencer")`). Unknown keys raise `KeyError`.
 Each table's `values()` returns all rows sorted by name. Roster pickers should filter
@@ -844,10 +848,19 @@ an old event.
   half soul when the two middle values average to a fraction. Both kinds
   of alert can fire together.
 
-Feed complete inventories in chronological order. On join or reconnect,
-establish a baseline without sending historical alerts. Call `reset()`
-on a known disconnect. A gap over 15 game seconds automatically does this
-in live mode. Seen items, cooldowns and already announced leads survive.
+Wait for all 12 inventories before the first update. That state establishes
+the baseline silently. Feeding partial inventories can turn old items into
+new alerts as the remaining data arrives.
+
+Keep the same detector across stream reconnects. Each connection replays
+about 27 seconds, so skip states at or before the last processed game time.
+Even after `reset()`, an older state raises `ValueError`. Calling `reset()`
+on every drop would suppress purchases first seen after a short disconnect.
+A gap over 15 game seconds between processed states automatically starts
+a fresh baseline in live mode. Seen items, cooldowns and already announced
+leads survive. Each update returns new alerts only. The live endpoint must
+retain the history per match and selected hero for browser reconnects and late joins.
+
 Missing enemy stat samples or sample times more than three seconds apart
 require a fresh baseline for souls only. For a continuous sparse replay,
 use `max_gap_s=None`. The alert time is when the change became observable.
@@ -932,6 +945,34 @@ little support for predicting a jump in short-term kill risk. The comparison
 can reuse controls, omits assists and does not account for hero roles or
 proximity. No API or UI integration is included in M2-7.
 
+## Local API (M4-1)
+
+[Run the FastAPI service](../README.md#run-the-local-api) on `127.0.0.1:8000`.
+At startup each process loads one `GameAssets` through `load_assets` and closes
+its `DeadlockAPIClient`. Requests share the catalog through FastAPI's lifespan state.
+Startup fetches missing entries and refreshes heroes, items and build tags
+independently once each cache entry reaches 24 hours. To refresh all three
+after a patch, prefix the run command with `SOULLEDGER_REFRESH_ASSETS=1`.
+The service uses a five-second HTTP timeout and no retries. `make web-assets`
+bypasses the disk cache and updates only the demo catalog.
+
+The service requires at least one hero and one upgrade. If a refresh fails
+or returns invalid data, the service logs a warning and uses the last valid
+copy of that table. Its timestamp stays unchanged, so stale entries are due
+again at the next startup. There is no background refresh.
+
+| GET route | Response |
+| --- | --- |
+| `/health` | HTTP 200 with `status` (`ok` or `degraded`) and `assets_loaded`. |
+| `/heroes` | All heroes by name. Filter on `selectable` for the roster picker. |
+| `/items` | All upgrades by name. Filter on `shopable` for purchases. |
+
+Both lists preserve IDs that can appear in matches even when the hero or
+item is unavailable today. The existing `Hero` and `Item` dataclasses define
+the response schemas in `/openapi.json`. If any table has no usable copy,
+the service logs the cause and both lists return HTTP 503 with a `detail` message.
+Restart to retry. The web demo continues to use its fixture catalog until M4-6.
+
 ## Dual-mode live companion
 
 | | 0:00 Instant Matchup Mode | Live Broadcast Mode |
@@ -966,7 +1007,7 @@ the last known state.
 | `threats.py` | Implemented (M2-6) | Six enemies ranked for one hero, with score components, counter tags and reasons. |
 | `spikes.py` | Implemented (M2-7) | Item completions and soul lead crossings for the top threat and tagged counters. |
 | `recommender.py` | Stub (M3) | Counter-item recommender (`+Win%` per candidate item, reason tags) and community build ranker. |
-| `service/app.py` | Stub (M4) | FastAPI app: matchup, prediction, threats, items, builds, and post-match endpoints. |
+| `service/app.py` | Implemented (M4-1) | Local FastAPI service for health, heroes and items. |
 | `service/live.py` | Stub (M4) | Live adapter: polls active matches, reads the SSE stream, keeps the match state current. |
 
 ### Frontend (`web/`)
