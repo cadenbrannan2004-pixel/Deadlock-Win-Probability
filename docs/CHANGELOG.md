@@ -31,6 +31,13 @@ Do not edit between the markers.
 
 ## Unreleased
 
+### Milestone 4: Live In-Game Companion Web App
+
+- M4-1: added a local FastAPI service with health, hero and item endpoints
+  and typed OpenAPI responses. The catalog loads once at startup and works
+  offline from cache. Documented how to handle replayed states and preserve
+  spike alerts across reconnects.
+
 ### Milestone 2: Win Probability, Threat & Explainability Engine
 
 - M2-7: added `SpikeDetector` for major item completions and soul leads by

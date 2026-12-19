@@ -27,6 +27,25 @@ Both routes use simulated stats and example Build IDs. No backend or API key is 
 The browser loads artwork from the asset CDN and uses a local fallback if unavailable.
 Stop the server with Ctrl+C.
 
+## Run the local API
+
+From the repository root, start the service on localhost with
+
+```bash
+.venv/bin/python -m uvicorn soulledger.service.app:app --host 127.0.0.1
+```
+
+Open [the interactive docs](http://127.0.0.1:8000/docs) to try `GET /health`,
+`GET /heroes` and `GET /items`. The [OpenAPI schema](http://127.0.0.1:8000/openapi.json)
+describes all three responses. The lists include disabled heroes and legacy upgrades
+so you can look up their IDs from match data. Filter on `selectable` for a hero
+picker and `shopable` for purchases.
+
+The first startup needs the Deadlock API to fill the disk cache. Later starts can
+run offline. If the catalog fails to load, `/health` returns HTTP 200 with
+`{"status":"degraded","assets_loaded":false}` and both lists return HTTP 503.
+Check the startup log, restore access and restart the service to retry.
+
 ## Load recent match history
 
 Run `.venv/bin/python -m soulledger.ingest --days 1` from the repo root. Replace 1
