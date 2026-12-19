@@ -57,7 +57,7 @@ class SpikeDetector:
         self.reset()
 
     def reset(self) -> None:
-        """Rebaseline on reconnect, keeping completed items and prior alerts."""
+        """Silence the next state without rewinding time. Short reconnects need no reset."""
         self._baseline = True
         self._had_worth = False
 

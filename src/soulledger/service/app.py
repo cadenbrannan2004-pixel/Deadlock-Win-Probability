@@ -7,6 +7,7 @@ from typing import Literal
 
 from fastapi import FastAPI, HTTPException, Request
 
+from soulledger import config
 from soulledger.api import DeadlockAPIClient, DeadlockAPIError
 from soulledger.assets import GameAssets, Hero, Item, load_assets
 
@@ -27,8 +28,14 @@ async def lifespan(app: FastAPI):
     try:
         # Keep an offline startup short, even if the upstream sends Retry-After.
         with DeadlockAPIClient(timeout=5, max_retries=0) as client:
-            assets = load_assets(client)
-    except (DeadlockAPIError, OSError) as exc:
+            assets = load_assets(
+                client,
+                ttl_s=24 * 60 * 60,
+                force_refresh=config.env("REFRESH_ASSETS", "") == "1",
+                stale_if_error=True,
+                require_catalog=True,
+            )
+    except (DeadlockAPIError, OSError, ValueError) as exc:
         logging.getLogger(__name__).warning("Could not load game assets: %s", exc)
         assets = None
     yield {"assets": assets}

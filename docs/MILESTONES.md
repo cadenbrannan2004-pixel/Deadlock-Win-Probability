@@ -165,7 +165,8 @@ every game phase, and every prediction comes with its top factors and a threat r
     item or pulls ahead in souls.
   - Done when: tests fire on a fixture timeline at the right times and not otherwise.
   - Notes: See [alert rules and validation](ARCHITECTURE.md#enemy-power-spikes-m2-7).
-    Use one `SpikeDetector` per player and match. Reset the baseline on reconnect.
+    Keep one `SpikeDetector` per match and selected hero across reconnects.
+    Skip replayed states. Gaps over 15 game seconds reset the baseline automatically.
 - [x] **M2-8** `ml`: Retrain the win model on live-available inputs and several days of matches
   - Goal: remove neutral kills and use a deterministic sample of whole matches across seven days.
   - Done when: the retrain beats the previous model with neutral kills missing on

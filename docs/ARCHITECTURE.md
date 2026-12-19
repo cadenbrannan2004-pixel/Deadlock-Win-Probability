@@ -81,8 +81,12 @@ events and stat samples observable by the prediction time (ADR-003).
 ### Deadlock REST and Live API (`https://api.deadlock-api.com`)
 
 Use `assets.load_assets(client)` with a `DeadlockAPIClient`. The first load fetches any
-missing responses. Subsequent loads use the disk cache indefinitely, including offline.
+missing responses. By default, subsequent loads reuse valid cached data indefinitely.
 Pass a positive `ttl_s` when online to refresh entries older than that many seconds.
+The loader supplies a parser to `get_json` for each asset table. It checks the
+response shape and field types on cache hits and before each atomic cache write.
+An invalid cache entry triggers a fetch even if it's fresh. Other JSON callers
+still receive raw data by default.
 Each table supports integer lookup (`assets.heroes.by_id[1]`) and case-insensitive
 display names (`assets.items.by_name("silencer")`). Unknown keys raise `KeyError`.
 Each table's `values()` returns all rows sorted by name. Roster pickers should filter
@@ -945,10 +949,17 @@ proximity. No API or UI integration is included in M2-7.
 
 [Run the FastAPI service](../README.md#run-the-local-api) on `127.0.0.1:8000`.
 At startup each process loads one `GameAssets` through `load_assets` and closes
-its `DeadlockAPIClient`. Cached responses never expire by default. For missing
-entries the service uses a five-second HTTP timeout with no retries so a
-network outage or rate limit won't hold up startup through repeated backoffs.
-Requests share the catalog through FastAPI's lifespan state.
+its `DeadlockAPIClient`. Requests share the catalog through FastAPI's lifespan state.
+Startup fetches missing entries and refreshes heroes, items and build tags
+independently once each cache entry reaches 24 hours. To refresh all three
+after a patch, prefix the run command with `SOULLEDGER_REFRESH_ASSETS=1`.
+The service uses a five-second HTTP timeout and no retries. `make web-assets`
+bypasses the disk cache and updates only the demo catalog.
+
+The service requires at least one hero and one upgrade. If a refresh fails
+or returns invalid data, the service logs a warning and uses the last valid
+copy of that table. Its timestamp stays unchanged, so stale entries are due
+again at the next startup. There is no background refresh.
 
 | GET route | Response |
 | --- | --- |
@@ -958,7 +969,7 @@ Requests share the catalog through FastAPI's lifespan state.
 
 Both lists preserve IDs that can appear in matches even when the hero or
 item is unavailable today. The existing `Hero` and `Item` dataclasses define
-the response schemas in `/openapi.json`. If an API or disk error prevents loading,
+the response schemas in `/openapi.json`. If any table has no usable copy,
 the service logs the cause and both lists return HTTP 503 with a `detail` message.
 Restart to retry. The web demo continues to use its fixture catalog until M4-6.
 

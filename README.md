@@ -41,8 +41,18 @@ describes all three responses. The lists include disabled heroes and legacy upgr
 so you can look up their IDs from match data. Filter on `selectable` for a hero
 picker and `shopable` for purchases.
 
-The first startup needs the Deadlock API to fill the disk cache. Later starts can
-run offline. If the catalog fails to load, `/health` returns HTTP 200 with
+The first startup needs the Deadlock API to fill the disk cache. Each restart
+refreshes entries at least 24 hours old. If a request fails or returns invalid
+data, the service logs a warning and uses the last good copy. It retries stale
+entries on the next startup.
+
+After a game patch, stop the service and force a refresh for one startup with
+
+```bash
+SOULLEDGER_REFRESH_ASSETS=1 .venv/bin/python -m uvicorn soulledger.service.app:app --host 127.0.0.1
+```
+
+If there's no usable catalog, `/health` returns HTTP 200 with
 `{"status":"degraded","assets_loaded":false}` and both lists return HTTP 503.
 Check the startup log, restore access and restart the service to retry.
 
